@@ -428,11 +428,12 @@
     try {
       const info = manifest.days[d] || manifest.days[String(d)];
       if (info) {
-        const b = await gh.read(AV.paths.day(d));
-        if (b) items = (await AV.decryptJSON(key, b)).items || [];
+        const data = await readEncrypted(AV.paths.day(d), info.rev);
+        if (data) items = JSON.parse(AV.td.decode(data)).items || [];
       }
     } catch (e) {
-      toast(e.message, true);
+      console.error('Ouverture du jour', d, e);
+      toast(errText(e, `Impossible d'ouvrir le ${AV.dateLabel(d, config.year, false)}`), true);
       return screenBoard();
     }
     items.forEach(it => { if (it.media) published.add(it.media); });
@@ -688,8 +689,9 @@
           status.textContent = d <= up ? 'Publié. Visible sur sa page d\'ici 2 à 3 minutes (le temps que ton site se reconstruise).' : `Publié. Elle le découvrira le ${AV.dateLabel(d, config.year, false)}.`;
           toast('Publié !');
         } catch (e) {
-          status.textContent = e.message;
-          toast(e.message, true);
+          console.error('Publication', e);
+          status.textContent = errText(e, 'La publication a échoué');
+          toast(status.textContent, true);
           throw e;
         }
       }).catch(() => { /* déjà affiché */ });
@@ -728,12 +730,32 @@
   const mediaCache = new Map();
   const audios = new Set();
   function stopAllAudio() { audios.forEach(a => { try { a.pause(); } catch { /* rien */ } }); audios.clear(); }
+  // Message d'erreur toujours lisible (certaines erreurs du navigateur n'ont pas de texte)
+  function errText(e, prefix) {
+    const m = (e && (e.message || e.name)) || String(e || '');
+    if (e && e.name === 'OperationError') return `${prefix} : le fichier reçu ne se déchiffre pas. Recharge la page et réessaie.`;
+    return m ? `${prefix} : ${m}` : prefix + '.';
+  }
+  // Lit un fichier chiffré : d'abord via l'API GitHub, puis via la copie publiée sur le site
+  async function readEncrypted(rel, rev) {
+    let lastErr = null;
+    try {
+      const b = await gh.read(rel);
+      if (b) return await AV.decrypt(key, b);
+    } catch (e) { lastErr = e; console.warn('Lecture API', rel, e); }
+    try {
+      const b = await AV.fetchBytes(rel + '?v=' + (rev || Date.now()));
+      if (b) return await AV.decrypt(key, b);
+    } catch (e) { lastErr = lastErr || e; console.warn('Lecture site', rel, e); }
+    if (lastErr) throw lastErr;
+    return null;
+  }
+
   async function mediaURL(it) {
     if (mediaCache.has(it.media)) return mediaCache.get(it.media);
     const p = (async () => {
-      const b = await gh.read(AV.paths.media(it.media));
-      if (!b) throw new Error('introuvable');
-      const plain = await AV.decrypt(key, b);
+      const plain = await readEncrypted(AV.paths.media(it.media), 1);
+      if (!plain) throw new Error('introuvable');
       return URL.createObjectURL(new Blob([plain], { type: it.mime || '' }));
     })();
     mediaCache.set(it.media, p);

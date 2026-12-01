@@ -3,5 +3,7 @@
   "from": "Stevan",
   "monogramme": "L",
   "texte": "Ta case du jour t'attend Lalie",
-  "jours": {}
+  "jours": {
+    "1": "Coucou lalie, voici ton petit calendrier de l'avant !! 🎄"
+  }
 }

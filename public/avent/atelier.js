@@ -57,14 +57,21 @@
       throw err;
     }
     path(rel) { return joinPath(this.c.dir, rel); }
+    // Lit un fichier du repo. Le contenu voyage en base64 dans du JSON (jamais en binaire brut,
+    // que certains VPN ou antivirus abîment au passage) ; au-delà de 1 Mo, via l'API des blobs.
     async read(rel) {
+      let meta;
       try {
-        const r = await this.req('GET', `${this.base}/contents/${encPath(this.path(rel))}?ref=${encodeURIComponent(this.c.branch)}`, null, 'application/vnd.github.raw');
-        return new Uint8Array(await r.arrayBuffer());
+        meta = await this.req('GET', `${this.base}/contents/${encPath(this.path(rel))}?ref=${encodeURIComponent(this.c.branch)}`);
       } catch (e) {
         if (e.status === 404) return null;
         throw e;
       }
+      if (!meta || Array.isArray(meta)) return null;
+      if (meta.encoding === 'base64' && meta.content) return AV.fromB64(meta.content.replace(/\s/g, ''));
+      if (meta.size === 0) return new Uint8Array(0);
+      const blob = await this.req('GET', `${this.base}/git/blobs/${meta.sha}`);
+      return AV.fromB64(String(blob.content || '').replace(/\s/g, ''));
     }
     // Un seul commit pour tous les fichiers (bytes === null : suppression)
     async commit(files, message, onProgress) {
@@ -100,7 +107,7 @@
   async function boot() {
     if (!cfg || !cfg.token) return screenConnect();
     loading('Connexion à GitHub…');
-    try { await connect(); } catch (e) { screenConnect(e.message); }
+    try { await connect(); } catch (e) { console.error(e); screenConnect(errText(e, 'Connexion impossible')); }
   }
 
   async function connect() {
@@ -170,8 +177,8 @@
   }
 
   async function loadManifest() {
-    const b = await gh.read(AV.paths.manifest);
-    manifest = b ? await AV.decryptJSON(key, b) : { days: {} };
+    const b = await readEncrypted(AV.paths.manifest, Date.now());
+    manifest = b ? JSON.parse(AV.td.decode(b)) : { days: {} };
     manifest.days = manifest.days || {};
     return manifest;
   }
@@ -241,7 +248,7 @@
       cfg = next;
       store.set('atelier', cfg);
       await busy(btn, 'Connexion…', async () => {
-        try { await connect(); } catch (ex) { err.textContent = ex.message; }
+        try { await connect(); } catch (ex) { err.textContent = errText(ex, 'Ça n\'a pas marché'); }
       });
     });
     AV.put(app, header('L\'atelier', 'Ici, tu prépares ses surprises.'), form);
@@ -307,7 +314,7 @@
           screenBoard();
         } catch (ex) {
           config = null; key = null;
-          err.textContent = ex.message;
+          err.textContent = errText(ex, 'Ça n\'a pas marché');
         }
       });
     });
@@ -332,7 +339,7 @@
         if (!(await AV.checkKey(k, config))) { err.textContent = 'Ce n\'est pas le bon code.'; return; }
         key = k;
         store.set('key', await AV.exportKey(k));
-        try { await loadManifest(); await ensureAccueil(); screenBoard(); } catch (ex) { err.textContent = ex.message; }
+        try { await loadManifest(); await ensureAccueil(); screenBoard(); } catch (ex) { console.error('Ouverture de l\'atelier', ex); err.textContent = errText(ex, 'L\'atelier ne s\'ouvre pas'); }
       });
     });
     AV.put(app, header('L\'atelier', null), form);
@@ -402,7 +409,7 @@
           manifest = fresh; accueil = acc;
           toast('Réglages enregistrés');
           screenBoard();
-        } catch (ex) { err.textContent = ex.message; }
+        } catch (ex) { err.textContent = errText(ex, 'Ça n\'a pas marché'); }
       });
     });
     AV.put(app, 

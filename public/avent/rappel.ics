@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Calendrier de l Avent//FR
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:rappel-avent-2026@stevangaron.fr
+DTSTAMP:20261201T080825Z
+DTSTART:20261201T090000Z
+DTEND:20261201T091000Z
+RRULE:FREQ=DAILY;COUNT=24
+SUMMARY:🎄 Pense à ouvrir ta case du jour !
+DESCRIPTION:Ta surprise du jour t'attend : https://stevangaron.fr/avent/
+URL:https://stevangaron.fr/avent/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:🎄 Pense à ouvrir ta case du jour !
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

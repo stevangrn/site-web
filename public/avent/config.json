@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "year": 2026,
+  "kdf": {
+    "salt": "Z3ada+Q8U8x+NUp7Guvckw==",
+    "iterations": 310000
+  },
+  "verifier": "JCwT0NTKGCmNx/LfaClwfbCMuaoST6G+6P+TyYm3sXK8YUhhKImTFoGOxcYMO04RsVrpdVBHWUFA+jn1xsKxzhV7Yd9Vgd2vzUs="
+}

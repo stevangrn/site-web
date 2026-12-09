@@ -59,10 +59,10 @@
     path(rel) { return joinPath(this.c.dir, rel); }
     // Lit un fichier du repo. Le contenu voyage en base64 dans du JSON (jamais en binaire brut,
     // que certains VPN ou antivirus abîment au passage) ; au-delà de 1 Mo, via l'API des blobs.
-    async read(rel) {
+    async read(rel, abs = false) {
       let meta;
       try {
-        meta = await this.req('GET', `${this.base}/contents/${encPath(this.path(rel))}?ref=${encodeURIComponent(this.c.branch)}`);
+        meta = await this.req('GET', `${this.base}/contents/${encPath(abs ? rel : this.path(rel))}?ref=${encodeURIComponent(this.c.branch)}`);
       } catch (e) {
         if (e.status === 404) return null;
         throw e;
@@ -79,10 +79,11 @@
       let i = 0;
       const toUpload = files.filter(f => f.bytes).length;
       for (const f of files) {
-        if (f.bytes === null) { entries.push({ path: this.path(f.path), mode: '100644', type: 'blob', sha: null }); continue; }
+        const fp = f.abs ? f.path : this.path(f.path);
+        if (f.bytes === null) { entries.push({ path: fp, mode: '100644', type: 'blob', sha: null }); continue; }
         onProgress && onProgress(`Envoi ${++i}/${toUpload}…`);
         const blob = await this.req('POST', `${this.base}/git/blobs`, { content: AV.toB64(f.bytes), encoding: 'base64' });
-        entries.push({ path: this.path(f.path), mode: '100644', type: 'blob', sha: blob.sha });
+        entries.push({ path: fp, mode: '100644', type: 'blob', sha: blob.sha });
       }
       onProgress && onProgress('Publication…');
       const branch = encPath(this.c.branch);
@@ -168,13 +169,15 @@
     const b = await gh.read(ACCUEIL);
     try { return b ? JSON.parse(AV.td.decode(b)) : null; } catch { return null; }
   }
-  function buildAccueil(m, jours) {
+  function buildAccueil(m, prev) {
+    prev = prev || {};
     return {
       v: 1,
+      vapid: prev.vapid || undefined,
       from: (m.fromName || '').trim(),
       monogramme: ((m.herName || '').trim().charAt(0) || '').toUpperCase(),
       texte: (m.notifText || '').trim() || DEFAULT_NOTIF,
-      jours: jours || {},
+      jours: prev.jours || {},
     };
   }
   const accueilFile = a => ({ path: ACCUEIL, bytes: AV.te.encode(JSON.stringify(a, null, 2)) });
@@ -381,6 +384,7 @@
           h('a', { class: 'btn-fil', href: './?apercu', target: '_blank', rel: 'noopener' }, 'Aperçu complet'),
           h('a', { class: 'btn-fil', href: './', target: '_blank', rel: 'noopener' }, 'Sa page'),
           h('button', { class: 'btn-fil', type: 'button', onclick: screenBons }, '🎟️ Bons'),
+          h('button', { class: 'btn-fil', type: 'button', onclick: screenNotifs }, '🔔 Notifs'),
           h('button', { class: 'btn-fil', type: 'button', onclick: screenSettings }, 'Réglages'))),
       next && next <= up ? h('p', { class: 'alerte' }, `La case du ${AV.dateLabel(next, config.year, false)} est déjà ouvrable et elle est vide : remplis-la vite !`) : null,
       grid,
@@ -414,7 +418,7 @@
         try {
           const fresh = await loadManifest();
           Object.assign(fresh, { herName: her.value.trim(), fromName: me.value.trim(), fromPhone: phone.value.trim(), reminderText: reminder.value.trim() || DEFAULT_REMINDER, notifText: notif.value.trim() || DEFAULT_NOTIF, updatedAt: new Date().toISOString() });
-          const acc = buildAccueil(fresh, ((await readAccueil()) || {}).jours);
+          const acc = buildAccueil(fresh, (await readAccueil()) || {});
           await gh.commit([{ path: AV.paths.manifest, bytes: await AV.encryptJSON(key, fresh) }, await icsFile(fresh), accueilFile(acc)], 'Calendrier de l\'Avent : réglages', progress);
           manifest = fresh; accueil = acc;
           toast('Réglages enregistrés');
@@ -436,6 +440,106 @@
               store.del('atelier'); store.del('key'); cfg = null; key = null; screenConnect();
             },
           }, 'Verrouiller l\'atelier ici'))));
+  }
+
+  // ---------------------------------------------------------------- onglet : notifications push
+  const SUBS = '.github/avent/abonnements.json';
+  const b64u = u8 => AV.toB64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function screenNotifs() {
+    loading('Chargement des notifications…');
+    let abonnes = [];
+    try {
+      accueil = (await readAccueil()) || accueil;
+      const b = await gh.read(SUBS, true);
+      if (b) abonnes = JSON.parse(AV.td.decode(b)).abonnes || [];
+    } catch (e) { toast(errText(e, 'Chargement impossible'), true); return screenBoard(); }
+    const repoURL = `https://github.com/${cfg.owner}/${cfg.repo}`;
+
+    // 1. Les clés
+    const cles = h('section', { class: 'carte' }, h('h2', {}, '1. Les clés'));
+    const drawCles = privee => {
+      AV.put(cles, h('h2', {}, '1. Les clés'));
+      if (privee) {
+        const champ = input({ value: privee, readonly: true });
+        AV.add(cles,
+          h('p', { class: 'alerte' }, 'Copie cette clé maintenant : elle ne sera plus jamais affichée.'),
+          field('Clé privée', champ),
+          h('div', { class: 'actions' }, h('button', { class: 'btn-fil sombre', type: 'button', onclick: () => navigator.clipboard?.writeText(privee).then(() => toast('Clé copiée')) }, 'Copier la clé')),
+          h('ol', { class: 'etapes' },
+            h('li', {}, 'Ouvre ', h('a', { href: `${repoURL}/settings/secrets/actions/new`, target: '_blank', rel: 'noopener' }, 'les secrets de ton repo'), '.'),
+            h('li', {}, 'Name : ', h('code', {}, 'VAPID_PRIVATE_KEY')),
+            h('li', {}, 'Secret : colle la clé, puis « Add secret ».')));
+      } else if (accueil && accueil.vapid) {
+        AV.add(cles, h('p', { class: 'texte' }, '✓ Les clés sont en place. La clé privée doit être enregistrée dans GitHub (secret VAPID_PRIVATE_KEY).'),
+          h('button', { class: 'lien', type: 'button', onclick: () => { if (confirm('Créer de nouvelles clés ? Lalie devra réactiver les notifications.')) generer(); } }, 'Recréer les clés'));
+      } else {
+        const btn = h('button', { class: 'btn-plein', type: 'button' }, 'Créer les clés');
+        btn.addEventListener('click', generer);
+        AV.add(cles, h('p', { class: 'texte' }, 'Une paire de clés permet à GitHub de signer les notifications envoyées à son iPhone. La clé publique est publiée avec le calendrier ; la clé privée va dans les secrets de ton repo.'), btn);
+      }
+    };
+    async function generer() {
+      try {
+        const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        const pub = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
+        const priv = (await crypto.subtle.exportKey('jwk', kp.privateKey)).d;
+        const prev = (await readAccueil()) || accueil || {};
+        const acc = buildAccueil(manifest, { ...prev, vapid: pub });
+        await gh.commit([accueilFile(acc)], 'Calendrier de l\'Avent : clés de notification');
+        accueil = acc;
+        drawCles(priv);
+        toast('Clés créées. Enregistre la clé privée dans GitHub.', true);
+      } catch (e) { toast(errText(e, 'Création des clés impossible'), true); }
+    }
+    drawCles(null);
+
+    // 2. Les téléphones
+    const tel = h('section', { class: 'carte' });
+    const drawTel = () => {
+      const zone = h('textarea', { rows: 3, placeholder: 'Colle ici le SMS « 🔔 Mon code de notifications : … »', spellcheck: 'false' });
+      const btn = h('button', { class: 'btn-plein', type: 'button' }, 'Ajouter ce téléphone');
+      btn.addEventListener('click', () => ajouter(zone.value, btn));
+      AV.put(tel, h('h2', {}, `2. Son téléphone (${abonnes.length})`),
+        abonnes.length ? h('div', { class: 'bons-liste' }, abonnes.map((a, i) => h('div', { class: 'bon-ligne' },
+          h('span', { class: 'bon-ligne-emoji', 'aria-hidden': 'true' }, '📱'),
+          h('div', { class: 'bon-ligne-texte' }, h('strong', {}, a.nom || 'Téléphone'), h('span', {}, 'Ajouté le ' + new Date(a.ajoute).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))),
+          h('button', { class: 'mini danger', type: 'button', onclick: () => retirer(i) }, 'Retirer')))) : h('p', { class: 'texte' }, 'Sur son iPhone, dans l\'appli de l\'écran d\'accueil, elle touche « Activer » puis « Envoyer le code à Stevan ». Tu reçois un SMS : colle-le ci-dessous.'),
+        zone, btn);
+    };
+    async function sauver(list, msg) {
+      await gh.commit([{ path: SUBS, abs: true, bytes: AV.te.encode(JSON.stringify({ v: 1, abonnes: list }, null, 2)) }], msg);
+      abonnes = list;
+    }
+    async function ajouter(texte, btn) {
+      const m = String(texte).match(/[A-Za-z0-9_-]{80,}/);
+      let sub = null;
+      try { sub = m && JSON.parse(AV.td.decode(AV.fromB64(m[0].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((m[0].length + 3) % 4)))); } catch { sub = null; }
+      if (!sub || !/^https:\/\//.test(sub.endpoint || '') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) { toast('Ce code n\'est pas valide. Copie tout le SMS reçu et réessaie.', true); return; }
+      await busy(btn, 'Ajout…', async progress => {
+        try {
+          const list = abonnes.filter(a => a.endpoint !== sub.endpoint);
+          list.push({ nom: 'iPhone de ' + (manifest.herName || 'Lalie'), endpoint: sub.endpoint, keys: sub.keys, ajoute: new Date().toISOString() });
+          await sauver(list, 'Calendrier de l\'Avent : téléphone pour les notifications');
+          toast('Téléphone ajouté ! Elle recevra la notification de demain matin.', true);
+        } catch (e) { toast(errText(e, 'Ajout impossible'), true); }
+      });
+      drawTel();
+    }
+    async function retirer(i) {
+      if (!confirm('Retirer ce téléphone des notifications ?')) return;
+      try { await sauver(abonnes.filter((_, j) => j !== i), 'Calendrier de l\'Avent : téléphone retiré'); toast('Téléphone retiré'); } catch (e) { toast(errText(e, 'Impossible'), true); }
+      drawTel();
+    }
+    drawTel();
+
+    AV.put(app,
+      h('button', { class: 'retour', type: 'button', onclick: screenBoard }, '‹ Les 24 jours'),
+      header('Notifications', 'De vraies notifications sur son iPhone, chaque matin vers 10h, avec ton message du jour.'),
+      cles, tel,
+      h('section', { class: 'carte' },
+        h('h2', {}, '3. L\'envoi automatique'),
+        h('p', { class: 'texte' }, 'GitHub envoie la notification du jour chaque matin vers 10h, du 1er au 24 décembre (fichier .github/workflows/avent-notifs.yml). Le texte est celui de la « notification de l\'écran verrouillé » de chaque case.'),
+        h('p', { class: 'texte' }, 'Pour tester tout de suite : ', h('a', { href: `${repoURL}/actions/workflows/avent-notifs.yml`, target: '_blank', rel: 'noopener' }, 'Actions → Notifications du calendrier'), ' → « Run workflow ».')));
   }
 
   // ---------------------------------------------------------------- onglet : ses bons
@@ -832,7 +936,7 @@
           }
           fresh.updatedAt = new Date().toISOString();
           files.push({ path: AV.paths.manifest, bytes: await AV.encryptJSON(key, fresh) });
-          const accFresh = buildAccueil(fresh, ((await readAccueil()) || {}).jours);
+          const accFresh = buildAccueil(fresh, (await readAccueil()) || {});
           if (notifJour.trim()) accFresh.jours[d] = notifJour.trim(); else delete accFresh.jours[d];
           files.push(accueilFile(accFresh));
           for (const m of removed) files.push({ path: AV.paths.media(m), bytes: null });

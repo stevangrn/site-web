@@ -47,43 +47,113 @@ const Paillettes = (() => {
   return { start };
 })();
 
-/* ------------------------------------------------------------------ Sons discrets (synthétisés, 0 fichier) */
+/* ------------------------------------------------------------------ Sons, musique de fond, bouton muet (tout est synthétisé : 0 fichier) */
 const Son = (() => {
-  let ctx = null, out = null;
+  let ctx = null, out = null, fx = null, music = null, wet = null;
+  let musicOn = false, loopTimer = null, ducked = false;
+  const muet = () => !!AV.store.get('muet', false);
+
   function ensure() {
     try {
       if (!ctx) {
         const C = window.AudioContext || window.webkitAudioContext;
         if (!C) return null;
         ctx = new C();
-        out = ctx.createGain(); out.gain.value = .55; out.connect(ctx.destination);
+        out = ctx.createGain(); out.gain.value = 1; out.connect(ctx.destination);
+        fx = ctx.createGain(); fx.gain.value = .55; fx.connect(out);
+        // petite réverbération (deux échos) pour la boîte à musique
+        music = ctx.createGain(); music.gain.value = 0; music.connect(out);
+        wet = ctx.createGain(); wet.gain.value = .32;
+        const d1 = ctx.createDelay(); d1.delayTime.value = .13;
+        const d2 = ctx.createDelay(); d2.delayTime.value = .21;
+        const fb = ctx.createGain(); fb.gain.value = .35;
+        music.connect(d1); d1.connect(wet); d1.connect(d2); d2.connect(fb); fb.connect(d1); d2.connect(wet); wet.connect(out);
       }
       if (ctx.state === 'suspended') ctx.resume();
       return ctx;
     } catch { return null; }
   }
-  function tone(f, t, dur, g = .1, type = 'sine') {
+  function tone(dest, f, t, dur, g = .1, type = 'sine') {
     const o = ctx.createOscillator(), v = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t);
     v.gain.setValueAtTime(.0001, t);
     v.gain.exponentialRampToValueAtTime(g, t + .006);
     v.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    o.connect(v).connect(out); o.start(t); o.stop(t + dur + .05);
+    o.connect(v).connect(dest); o.start(t); o.stop(t + dur + .05);
   }
   function cloche(f, t, g = .08, dur = 1.6) { // timbre de célesta
-    tone(f, t, dur, g); tone(f * 2.76, t, dur * .45, g * .28); tone(f * 5.4, t, dur * .2, g * .1);
+    tone(fx, f, t, dur, g); tone(fx, f * 2.76, t, dur * .45, g * .28); tone(fx, f * 5.4, t, dur * .2, g * .1);
   }
-  const play = fn => { if (!ensure()) return; try { fn(ctx.currentTime + .01); } catch { /* rien */ } };
+  const play = fn => { if (muet() || !ensure()) return; try { fn(ctx.currentTime + .01); } catch { /* rien */ } };
+
+  // « Douce nuit » (Franz Gruber, 1818 — domaine public), en boîte à musique.
+  // [note MIDI, durée en croches] ; mesure à 6/8.
+  const MELODIE = [
+    [67, 3], [69, 1], [67, 2], [64, 6], [67, 3], [69, 1], [67, 2], [64, 6],
+    [74, 4], [74, 2], [71, 6], [72, 4], [72, 2], [67, 6],
+    [69, 4], [69, 2], [72, 3], [71, 1], [69, 2], [67, 3], [69, 1], [67, 2], [64, 6],
+    [69, 4], [69, 2], [72, 3], [71, 1], [69, 2], [67, 3], [69, 1], [67, 2], [64, 6],
+    [74, 4], [74, 2], [77, 3], [74, 1], [71, 2], [72, 6], [76, 6],
+    [72, 3], [67, 1], [64, 2], [67, 3], [65, 1], [62, 2], [60, 12],
+  ];
+  const BASSES = [48, 48, 48, 48, 43, 43, 48, 48, 41, 48, 48, 48, 41, 48, 48, 48, 43, 43, 48, 48, 48, 43, 48, 48];
+  const CROCHE = .36;
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  function noteBoite(m, t, g) {
+    const f = hz(m + 12);
+    tone(music, f, t, 1.8, g); tone(music, f * 2, t, .9, g * .32); tone(music, f * 3, t, .45, g * .12); tone(music, f * 4.2, t, .12, g * .08, 'triangle');
+  }
+  function boucle() {
+    if (!musicOn || !ctx) return;
+    let t = ctx.currentTime + .15;
+    const t0 = t;
+    for (const [m, dur] of MELODIE) { noteBoite(m, t, .09); t += dur * CROCHE; }
+    BASSES.forEach((b, i) => noteBoite(b, t0 + i * 6 * CROCHE, .05));
+    const total = (t - t0) + 2.5;
+    loopTimer = setTimeout(boucle, total * 1000 - 400);
+  }
+  function setVolume(v, sec = .8) {
+    if (!music) return;
+    const now = ctx.currentTime;
+    music.gain.cancelScheduledValues(now);
+    music.gain.setValueAtTime(music.gain.value, now);
+    music.gain.linearRampToValueAtTime(v, now + sec);
+  }
+  function startMusic() {
+    if (muet() || musicOn || !ensure()) return;
+    musicOn = true;
+    setVolume(ducked ? 0 : .55, 2.5);
+    boucle();
+  }
+  function stopMusic() {
+    musicOn = false;
+    clearTimeout(loopTimer);
+    if (music && ctx) setVolume(0, .4);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.visibilityState === 'hidden') { stopMusic(); ctx.suspend && ctx.suspend(); }
+    else if (AV.store.get('musiqueVoulue', false) && !muet()) { ctx.resume(); startMusic(); }
+  });
   return {
-    ensure,
-    clic: () => play(t => { tone(1450, t, .045, .05, 'triangle'); tone(320, t, .03, .04); }),
-    erreur: () => play(t => { tone(196, t, .12, .09, 'triangle'); tone(185, t + .15, .16, .09, 'triangle'); }),
-    deverrouille: () => play(t => { tone(900, t, .05, .05, 'triangle'); cloche(1318.5, t + .05, .05, .9); cloche(1975.5, t + .13, .045, 1); }),
+    ensure, muet,
+    clic: () => play(t => { tone(fx, 1450, t, .045, .05, 'triangle'); tone(fx, 320, t, .03, .04); }),
+    erreur: () => play(t => { tone(fx, 196, t, .12, .09, 'triangle'); tone(fx, 185, t + .15, .16, .09, 'triangle'); }),
+    deverrouille: () => play(t => { tone(fx, 900, t, .05, .05, 'triangle'); cloche(1318.5, t + .05, .05, .9); cloche(1975.5, t + .13, .045, 1); }),
     carillon: () => play(t => { [1318.5, 1661.2, 1975.5, 2637].forEach((f, i) => cloche(f, t + i * .075, .065)); }),
+    eclat: () => play(t => { [2093, 2637, 3136, 4186].forEach((f, i) => cloche(f, t + i * .05, .04, .9)); }),
     grandCarillon: () => play(t => {
       [1046.5, 1318.5, 1568, 2093, 2637, 3136].forEach((f, i) => cloche(f, t + i * .09, .06, 2));
       [2093, 2637, 3136].forEach((f, i) => cloche(f, t + .75 + i * .12, .04, 2.2));
     }),
+    musique() { AV.store.set('musiqueVoulue', true); startMusic(); },
+    attenuer(on) { ducked = on; if (musicOn) setVolume(on ? 0 : .55, on ? .3 : 1.5); },
+    basculer() {
+      const m = !muet();
+      AV.store.set('muet', m);
+      if (m) stopMusic(); else { ensure(); startMusic(); }
+      return m;
+    },
   };
 })();
 
@@ -102,6 +172,8 @@ const Son = (() => {
     lock: '<svg class="vl-cadenas" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="3" fill="currentColor"/></svg>',
     bell: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     ticket: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 7v10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/></svg>',
+    sonOn: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    sonOff: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     share: '<svg class="ico-partage" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
   };
 
@@ -111,6 +183,11 @@ const Son = (() => {
   const players = new Set();
   const opened = new Set(store.get('ouvertes', []));
   let statusEl = null;
+  let countdownTimer = null;
+  const isStandalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // Les bons des écrins déjà ouverts avant cette version ne sont pas à gratter
+  if (!store.get('gratteBase')) store.set('gratteBase', [...opened]);
+  const gratteBase = new Set(store.get('gratteBase', []));
 
   init();
 
@@ -138,6 +215,12 @@ const Son = (() => {
       return renderMessage('Le calendrier ne se charge pas', 'Recharge la page dans un instant.');
     }
     renderCalendar(true);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* pas de notifications */ });
+    if (!Son.muet()) {
+      Son.musique();
+      // en aperçu (pas de code tapé), le son démarre au premier toucher
+      document.addEventListener('pointerdown', () => { if (!Son.muet()) { Son.ensure(); Son.musique(); } }, { once: true });
+    }
 
     // Revenue après plus de 10 minutes : on reverrouille, comme un téléphone
     let hiddenAt = 0;
@@ -300,10 +383,18 @@ const Son = (() => {
   function renderCalendar(entree) {
     const name = (manifest.herName || '').trim();
     statusEl = h('p', { class: 'statut' }, statusText());
+    const sonBtn = h('button', { class: 'btn-son', type: 'button', 'aria-label': Son.muet() ? 'Activer le son' : 'Couper le son', 'aria-pressed': String(Son.muet()) }, svg(Son.muet() ? ICO.sonOff : ICO.sonOn));
+    sonBtn.addEventListener('click', () => {
+      const m = Son.basculer();
+      AV.put(sonBtn, svg(m ? ICO.sonOff : ICO.sonOn));
+      sonBtn.setAttribute('aria-label', m ? 'Activer le son' : 'Couper le son');
+      sonBtn.setAttribute('aria-pressed', String(m));
+      toast(m ? 'Son coupé' : 'Son activé ♪');
+    });
     const today = unlocked >= 1 && unlocked <= 24 ? unlocked : 0;
     const grid = h('div', { class: 'grille' }, LAYOUT.map(d => ecrin(d, today)));
 
-    AV.put(app, h('div', { class: 'vue' + (entree && !reduceMotion ? ' entree' : '') },
+    AV.put(app, h('div', { class: 'vue' + (entree && !reduceMotion ? ' entree' : '') }, sonBtn,
       preview ? h('p', { class: 'bandeau-apercu' }, unlocked === 24
         ? 'Aperçu : tout est ouvert. Lalie, elle, découvrira un écrin par jour.'
         : `Aperçu au ${AV.dateLabel(unlocked || 1, year, false)}.`) : null,
@@ -311,13 +402,51 @@ const Son = (() => {
         h('div', { class: 'sceau', 'aria-hidden': 'true' }, h('span', { class: 'metal' }, mono())),
         h('p', { class: 'tete-sur' }, 'Le calendrier de l\'Avent de'),
         h('h1', { class: 'tete-nom metal' }, name || 'toi'),
-        statusEl),
+        statusEl,
+        compteARebours()),
       h('div', { class: 'actions' },
         h('button', { class: 'btn-filet', type: 'button', onclick: openCoupons }, svg(ICO.ticket), 'Mes bons'),
         unlocked < 24 || preview ? h('button', { class: 'btn-filet', type: 'button', onclick: openReminderSheet }, svg(ICO.bell), 'Rappel de 10h') : null),
       encart(),
       h('div', { class: 'plateau' }, grid),
       manifest.fromName ? h('p', { class: 'pied' }, `Créé pour toi par ${manifest.fromName} `, h('span', { class: 'coeur' }, svg(icons.heart))) : null));
+  }
+
+  function compteARebours() {
+    clearInterval(countdownTimer);
+    if (unlocked >= 24) return null;
+    const box = h('div', { class: 'compte', role: 'timer', 'aria-live': 'off' });
+    const cell = label => { const n = h('span', { class: 'compte-n metal' }, '00'); return [n, h('span', { class: 'compte-bloc' }, n, h('span', { class: 'compte-l' }, label))]; };
+    const [hN, hB] = cell('heures'), [mN, mB] = cell('minutes'), [sN, sB] = cell('secondes');
+    const sep = () => h('span', { class: 'compte-sep', 'aria-hidden': 'true' }, ':');
+    const label = h('p', { class: 'compte-titre' });
+    const jx = h('p', { class: 'compte-j' });
+    AV.add(box, label, h('div', { class: 'compte-temps' }, hB, sep(), mB, sep(), sB), jx);
+    const tick = () => {
+      const now = new Date();
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
+      let left = 86400 - (+p.hour * 3600 + +p.minute * 60 + +p.second);
+      if (left <= 0 || left > 86400) left = 86400;
+      hN.textContent = AV.pad2(Math.floor(left / 3600)); mN.textContent = AV.pad2(Math.floor(left % 3600 / 60)); sN.textContent = AV.pad2(left % 60);
+      const next = Math.min(24, unlocked + 1);
+      if (unlocked === 0) {
+        const t = AV.parisToday();
+        const jours = Math.max(0, Math.round((Date.UTC(year, 11, 1) - Date.UTC(t.y, t.m - 1, t.d)) / 86400000));
+        label.textContent = jours <= 1 ? 'Premier écrin dans' : `Premier écrin dans ${jours} jours et`;
+        jx.textContent = '';
+      } else {
+        label.textContent = next === 24 ? 'Le grand écrin s\'ouvre dans' : 'Prochain écrin dans';
+        const reste = 24 - unlocked;
+        jx.textContent = reste <= 1 ? '' : `J-${reste} avant le grand écrin`;
+      }
+      if (left === 86400 || (left <= 1 && !preview)) {
+        // minuit : on passe au jour suivant
+        setTimeout(() => { computeUnlocked(); renderCalendar(false); }, 1200);
+      }
+    };
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+    return box;
   }
 
   function pocketState(d) {
@@ -406,7 +535,44 @@ const Son = (() => {
       AV.put(list, h('div', { class: 'mot' }, h('p', {}, 'Ta surprise arrive très bientôt… reviens un peu plus tard ❤️')));
       return;
     }
-    AV.put(list, data.items.map(it => renderItem(it, d)));
+    AV.put(list, data.items.map(it => renderItem(it, d)), reactions(d));
+  }
+
+  function reactions(d) {
+    const EMOJIS = ['❤️', '😂', '🥹', '😍', '🔥'];
+    const box = h('div', { class: 'reactions' });
+    const draw = () => {
+      const r = (store.get('reactions', {}))[d];
+      const who = manifest.fromName || 'lui';
+      const phone = (manifest.fromPhone || '').replace(/[^\d+]/g, '');
+      const text = r ? `${r} Ma réaction à ton écrin du ${AV.dateLabel(d, year, false)}` : '';
+      const send = r ? (phone
+        ? h('a', { class: 'bon-btn plein', href: `sms:${phone}${isIOS ? '&' : '?'}body=${encodeURIComponent(text)}` }, `Envoyer à ${who}`)
+        : h('button', { class: 'bon-btn plein', type: 'button', onclick: () => { if (navigator.share) navigator.share({ text }).catch(() => {}); else navigator.clipboard?.writeText(text).then(() => toast('Réaction copiée : envoie-la-lui !')); } }, `Envoyer à ${who}`)) : null;
+      AV.put(box,
+        h('p', { class: 'reactions-titre' }, r ? 'Ta réaction' : 'Ça t\'a plu ?'),
+        h('div', { class: 'reactions-btns', role: 'group', 'aria-label': 'Réagir à cet écrin' }, EMOJIS.map(e => {
+          const b = h('button', { class: 'reaction' + (r === e ? ' choisie' : ''), type: 'button', 'aria-pressed': String(r === e), 'aria-label': 'Réagir ' + e }, e);
+          b.addEventListener('click', () => {
+            const all = store.get('reactions', {}); all[d] = e; store.set('reactions', all);
+            Son.clic();
+            if (!reduceMotion) envol(b, e);
+            draw();
+          });
+          return b;
+        })),
+        send);
+    };
+    draw();
+    return box;
+  }
+  function envol(from, e) {
+    const r = from.getBoundingClientRect();
+    for (let i = 0; i < 5; i++) {
+      const f = h('span', { class: 'envol', 'aria-hidden': 'true', style: `left:${r.left + r.width / 2}px;top:${r.top}px;--dx:${(Math.random() - .5) * 90}px;animation-delay:${i * 70}ms` }, e);
+      AV.add(document.body, f);
+      setTimeout(() => f.remove(), 1400 + i * 70);
+    }
   }
 
   function renderItem(it, d) {
@@ -443,8 +609,8 @@ const Son = (() => {
         time.textContent = AV.fmtDuration(audio.currentTime) + ' / ' + AV.fmtDuration(total());
       });
       audio.addEventListener('loadedmetadata', () => { if (!it.duration && isFinite(audio.duration)) time.textContent = AV.fmtDuration(audio.duration); });
-      audio.addEventListener('play', () => setPlaying(true));
-      audio.addEventListener('pause', () => setPlaying(false));
+      audio.addEventListener('play', () => { setPlaying(true); Son.attenuer(true); });
+      audio.addEventListener('pause', () => { setPlaying(false); Son.attenuer(false); });
       audio.addEventListener('ended', () => { setPlaying(false); bars.forEach(b => b.classList.remove('joue')); time.textContent = AV.fmtDuration(total()); });
       audio.addEventListener('error', () => { box.classList.add('erreur'); time.textContent = 'Lecture impossible'; btn.disabled = true; });
     }).catch(() => { box.classList.add('erreur'); time.textContent = 'Indisponible'; });
@@ -532,7 +698,65 @@ const Son = (() => {
       }
     };
     draw(false);
+    const dejaVu = gratteBase.has(d) || (store.get('grattes', [])).includes(it.id) || store.get('bons', {})[it.id] || (manifest.bonsUtilises || {})[it.id];
+    if (!dejaVu) grattage(card, it);
     return card;
+  }
+
+  // Feuille d'or à gratter du doigt pour découvrir le bon
+  function grattage(card, it) {
+    card.classList.add('a-gratter');
+    const c = h('canvas', { class: 'gratter', 'aria-label': 'Gratte pour découvrir ton bon', role: 'img' });
+    const skip = h('button', { class: 'gratter-passer', type: 'button' }, 'Découvrir sans gratter');
+    AV.add(card, c, skip);
+    let ctx, W, H, dpr, done = false, moves = 0, last = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      const g = store.get('grattes', []); g.push(it.id); store.set('grattes', g);
+      Son.eclat();
+      c.classList.add('fini'); skip.remove();
+      setTimeout(() => { c.remove(); card.classList.remove('a-gratter'); }, 600);
+    };
+    skip.addEventListener('click', finish);
+    const setup = () => {
+      if (!card.isConnected || !card.offsetWidth) { requestAnimationFrame(setup); return; }
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = c.width = card.offsetWidth * dpr; H = c.height = card.offsetHeight * dpr;
+      ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, '#f6e3ad'); g.addColorStop(.35, '#d9b56c'); g.addColorStop(.55, '#a8823f'); g.addColorStop(.75, '#e8cd8c'); g.addColorStop(1, '#c79f55');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 900; i++) { // grain métallique
+        ctx.fillStyle = `rgba(${Math.random() < .5 ? '255,250,230' : '90,60,20'},${Math.random() * .18})`;
+        ctx.fillRect(Math.random() * W, Math.random() * H, dpr * 1.5, dpr * 1.5);
+      }
+      ctx.strokeStyle = 'rgba(90,60,20,.35)'; ctx.lineWidth = dpr; ctx.strokeRect(8 * dpr, 8 * dpr, W - 16 * dpr, H - 16 * dpr);
+      ctx.fillStyle = 'rgba(70,45,10,.78)'; ctx.textAlign = 'center';
+      ctx.font = `italic ${22 * dpr}px "Bodoni Moda", Georgia, serif`;
+      ctx.fillText('Un bon rien que pour toi', W / 2, H / 2 - 8 * dpr);
+      ctx.font = `500 ${14 * dpr}px Jost, system-ui, sans-serif`;
+      ctx.fillText('Gratte avec ton doigt ✦', W / 2, H / 2 + 20 * dpr);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 46 * dpr;
+    };
+    const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr]; };
+    const cleared = () => {
+      const data = ctx.getImageData(0, 0, W, H).data; let clear = 0, n = 0;
+      for (let i = 3; i < data.length; i += 4 * 97) { n++; if (data[i] < 40) clear++; }
+      return clear / n;
+    };
+    c.addEventListener('pointerdown', e => { if (!ctx || done) return; c.setPointerCapture(e.pointerId); last = pos(e); ctx.beginPath(); ctx.arc(last[0], last[1], 23 * dpr, 0, Math.PI * 2); ctx.fill(); });
+    c.addEventListener('pointermove', e => {
+      if (!last || done) return;
+      const p = pos(e);
+      ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+      last = p;
+      if (++moves % 12 === 0 && cleared() > .5) finish();
+    });
+    const up = () => { last = null; if (ctx && !done && cleared() > .5) finish(); };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    requestAnimationFrame(setup);
   }
 
   // ---------------------------------------------------------------- mes bons
@@ -581,8 +805,49 @@ const Son = (() => {
     const google = h('a', { class: isIOS ? secondaryCls : primaryCls, href: googleLink(), target: '_blank', rel: 'noopener', onclick: done }, 'Google Agenda');
     return isIOS ? [apple, google] : [google, apple];
   }
+  const pushPossible = () => isStandalone && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!accueil.vapid;
+  const b64u = u8 => AV.toB64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64u = s => AV.fromB64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  async function activerPush(onCode) {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notifications refusées. Tu peux les réactiver dans Réglages → Notifications.'); return; }
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(accueil.vapid) });
+    const code = b64u(AV.te.encode(JSON.stringify(sub.toJSON())));
+    store.set('pushCode', code);
+    onCode(code);
+  }
+  function boutonEnvoiCode(code, onSent) {
+    const who = manifest.fromName || 'lui';
+    const text = `🔔 Mon code de notifications : ${code}`;
+    const phone = (manifest.fromPhone || '').replace(/[^\d+]/g, '');
+    const done = () => { store.set('pushEnvoye', true); onSent && setTimeout(onSent, 600); };
+    return phone
+      ? h('a', { class: 'btn-or', href: `sms:${phone}${isIOS ? '&' : '?'}body=${encodeURIComponent(text)}`, onclick: done }, `Envoyer le code à ${who}`)
+      : h('button', { class: 'btn-or', type: 'button', onclick: () => { (navigator.share ? navigator.share({ text }) : navigator.clipboard.writeText(text)).then(done, () => {}); } }, `Envoyer le code à ${who}`);
+  }
+  function encartPush() {
+    const card = h('section', { class: 'encart' });
+    const close = () => card.remove();
+    const etape2 = code => AV.put(card,
+      h('h2', {}, 'Dernière étape'),
+      h('p', {}, `Envoie ce code à ${manifest.fromName || 'lui'} : il l'ajoute de son côté, et tu reçois tes notifications chaque matin.`),
+      h('div', { class: 'rangee' }, boutonEnvoiCode(code, close)));
+    const code = store.get('pushCode');
+    if (code && Notification.permission === 'granted') { etape2(code); return card; }
+    AV.add(card,
+      h('h2', {}, 'Mes petits messages en notification\u00a0?'),
+      h('p', {}, 'Chaque matin, une vraie notification de ma part pour t\'annoncer ton écrin du jour.'),
+      h('div', { class: 'rangee' },
+        h('button', { class: 'btn-or', type: 'button', onclick: () => activerPush(etape2).catch(() => toast('Activation impossible pour l\'instant. Réessaie plus tard.')) }, 'Activer'),
+        h('button', { class: 'lien-discret', type: 'button', onclick: () => { store.set('pushVu', true); close(); } }, 'Plus tard')));
+    return card;
+  }
   function encart() {
     if (preview) return null;
+    if (pushPossible() && !store.get('pushEnvoye') && !store.get('pushVu') && Notification.permission !== 'denied') return encartPush();
     if (!store.get('rappelVu') && reminderStart()) {
       const card = h('section', { class: 'encart' });
       const close = () => card.remove();
@@ -608,12 +873,29 @@ const Son = (() => {
   }
   function openReminderSheet() {
     const { body, close } = openSheet();
+    const blocPush = pushPossible() ? h('div', { class: 'bloc-push' }) : null;
+    if (blocPush) {
+      const etape2 = code => AV.put(blocPush,
+        h('p', { style: 'margin:0;line-height:1.5;text-align:center' }, `Dernière étape : envoie ce code à ${manifest.fromName || 'lui'}.`),
+        h('div', { style: 'display:flex;justify-content:center' }, boutonEnvoiCode(code)));
+      if (Notification.permission === 'granted' && store.get('pushCode')) {
+        if (store.get('pushEnvoye')) AV.put(blocPush, h('p', { style: 'margin:0;text-align:center' }, '✓ Les notifications sont activées sur ce téléphone.'),
+          h('div', { style: 'display:flex;justify-content:center' }, h('button', { class: 'bon-annuler', type: 'button', onclick: () => etape2(store.get('pushCode')) }, 'Renvoyer le code')));
+        else etape2(store.get('pushCode'));
+      } else {
+        AV.put(blocPush,
+          h('p', { style: 'margin:0;line-height:1.5;text-align:center' }, 'Le plus simple : de vraies notifications de ma part, chaque matin.'),
+          h('div', { style: 'display:flex;justify-content:center' }, h('button', { class: 'bon-btn plein', type: 'button', onclick: () => activerPush(etape2).catch(() => toast('Activation impossible pour l\'instant.')) }, 'Activer les notifications')));
+      }
+    }
     AV.add(body,
       h('div', { class: 'feuille-tete' }, h('span', { class: 'ornement', 'aria-hidden': 'true' }, '✦ ✦ ✦'), h('h2', {}, 'Le rappel de 10h'), h('p', { class: 'date' }, 'Une notification chaque matin jusqu\'au 24')),
       h('div', { class: 'contenus' },
-        h('p', { style: 'margin:0;line-height:1.5;text-align:center' }, 'Choisis ton agenda. Sur iPhone, touche « Tout ajouter » quand il te le propose.'),
+        blocPush,
+        h('p', { style: 'margin:0;line-height:1.5;text-align:center' }, blocPush ? 'Ou bien un rappel dans ton agenda :' : 'Choisis ton agenda. Sur iPhone, touche « Tout ajouter » quand il te le propose.'),
         h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center' }, reminderButtons(close, 'bon-btn plein', 'bon-btn'))));
   }
+
 
   // ---------------------------------------------------------------- feuille, toast, poussière d'or
   function openSheet({ gift = false } = {}) {

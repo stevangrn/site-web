@@ -1,0 +1,81 @@
+name: Notifications du calendrier
+
+on:
+  schedule:
+    # 08:52 UTC = 09:52 à Paris ; GitHub démarre souvent avec quelques minutes de retard → vers 10h
+    - cron: '52 8 1-24 12 *'
+  workflow_dispatch: # bouton « Run workflow » pour tester tout de suite
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avent-notifs
+  cancel-in-progress: false
+
+jobs:
+  notifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Préparer l'envoi
+        run: |
+          mkdir -p "$RUNNER_TEMP/avent"
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/avent" web-push@3.6.7
+          cat > "$RUNNER_TEMP/avent/push.mjs" <<'SCRIPT'
+          // Envoie la notification du jour du calendrier de l'Avent aux téléphones abonnés.
+          // Lancé par .github/workflows/avent-notifs.yml (chaque matin vers 10h, heure de Paris).
+          import fs from 'node:fs';
+          import { createRequire } from 'node:module';
+
+          const require = createRequire(import.meta.url);
+          const webpush = require('web-push');
+
+          const DIR = process.env.AVENT_DIR || 'public/avent';
+          const SUBS = process.env.AVENT_SUBS || '.github/avent/abonnements.json';
+          const readJSON = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return d; } };
+
+          const accueil = readJSON(`${DIR}/accueil.json`, {});
+          const config = readJSON(`${DIR}/config.json`, {});
+          const abonnes = readJSON(SUBS, {}).abonnes || [];
+          const privee = (process.env.VAPID_PRIVATE_KEY || '').trim();
+
+          if (!abonnes.length) { console.log('Aucun téléphone abonné pour l’instant.'); process.exit(0); }
+          if (!accueil.vapid) { console.error('Clé publique absente : crée les clés dans l’atelier (onglet Notifs).'); process.exit(1); }
+          if (!privee) { console.error('Secret VAPID_PRIVATE_KEY manquant dans les réglages du repo.'); process.exit(1); }
+
+          const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: 'numeric', day: 'numeric' })
+            .formatToParts(new Date()).map(x => [x.type, x.value]));
+          const [y, m, d] = [+p.year, +p.month, +p.day];
+          const force = process.env.FORCE === '1';
+          const enDecembre = y === (config.year || y) && m === 12 && d >= 1 && d <= 24;
+          if (!enDecembre && !force) { console.log(`Hors période (${d}/${m}/${y}) : rien à envoyer.`); process.exit(0); }
+
+          const jour = enDecembre ? d : 1;
+          const body = (accueil.jours && accueil.jours[jour]) || accueil.texte || 'Ta case du jour t’attend ❤️';
+          const payload = JSON.stringify({ title: accueil.from || 'L’Avent', body, jour, url: './' });
+
+          webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://stevangaron.fr', accueil.vapid, privee);
+          let ok = 0;
+          for (const a of abonnes) {
+            try {
+              await webpush.sendNotification({ endpoint: a.endpoint, keys: a.keys }, payload, { TTL: 6 * 3600, urgency: 'high' });
+              ok++;
+              console.log(`✓ Envoyé à ${a.nom || 'un téléphone'} : « ${body} »`);
+            } catch (e) {
+              console.error(`✗ Échec pour ${a.nom || 'un téléphone'} (${e.statusCode || '?'}) ${e.body || e.message}`);
+              if (e.statusCode === 404 || e.statusCode === 410) console.error('  → Abonnement expiré : elle doit réactiver les notifications.');
+            }
+          }
+          console.log(`${ok}/${abonnes.length} notification(s) envoyée(s).`);
+          if (ok === 0) process.exit(1);
+          SCRIPT
+      - name: Envoyer la notification du jour
+        run: node "$RUNNER_TEMP/avent/push.mjs"
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}

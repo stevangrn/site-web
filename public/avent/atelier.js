@@ -385,6 +385,8 @@
           h('a', { class: 'btn-fil', href: './', target: '_blank', rel: 'noopener' }, 'Sa page'),
           h('button', { class: 'btn-fil', type: 'button', onclick: screenBons }, '🎟️ Bons'),
           h('button', { class: 'btn-fil', type: 'button', onclick: screenNotifs }, '🔔 Notifs'),
+          h('button', { class: 'btn-fil', type: 'button', onclick: screenLettres }, '✉️ Lettres'),
+          h('button', { class: 'btn-fil', type: 'button', onclick: screenSecret }, '✦ Écrin secret'),
           h('button', { class: 'btn-fil', type: 'button', onclick: screenSettings }, 'Réglages'))),
       next && next <= up ? h('p', { class: 'alerte' }, `La case du ${AV.dateLabel(next, config.year, false)} est déjà ouvrable et elle est vide : remplis-la vite !`) : null,
       grid,
@@ -441,6 +443,132 @@
               store.del('atelier'); store.del('key'); cfg = null; key = null; screenConnect();
             },
           }, 'Verrouiller l\'atelier ici'))));
+  }
+
+  // ---------------------------------------------------------------- lettres « Ouvre quand… »
+  var IDEES_LETTRES = ['tu stresses pour un partiel', 'je te manque', 'tu as besoin de rire', 'tu n\'arrives pas à dormir', 'tu doutes de toi', 'tu es triste', 'on vient de se disputer', 'tu es heureuse'];
+  function cheminLettre(id) { return `data/l-${id}.bin`; }
+  async function screenLettres() {
+    loading('Chargement des lettres…');
+    try { await loadManifest(); } catch (e) { toast(errText(e, 'Chargement impossible'), true); return screenBoard(); }
+    const lettres = manifest.lettres || [];
+    AV.put(app,
+      h('button', { class: 'retour', type: 'button', onclick: screenBoard }, '‹ Les 24 jours'),
+      header('Lettres « Ouvre quand… »', 'Des enveloppes qu\'elle peut ouvrir à tout moment, quand elle est dans la bonne situation. Elles restent après Noël.'),
+      h('section', { class: 'carte' },
+        h('h2', {}, `Tes lettres (${lettres.length})`),
+        lettres.length ? h('div', { class: 'bons-liste' }, lettres.map(l => h('div', { class: 'bon-ligne' },
+          h('span', { class: 'bon-ligne-emoji', 'aria-hidden': 'true' }, '✉️'),
+          h('div', { class: 'bon-ligne-texte' }, h('strong', {}, 'Ouvre quand ' + l.titre), h('span', {}, `${l.n || 0} élément${(l.n || 0) > 1 ? 's' : ''}`)),
+          h('button', { class: 'mini fort', type: 'button', onclick: () => editerLettre(l) }, 'Modifier')))) : h('p', { class: 'texte' }, 'Aucune lettre pour l\'instant.'),
+        h('button', { class: 'btn-plein', type: 'button', onclick: () => editerLettre(null) }, 'Écrire une nouvelle lettre')));
+  }
+  function editerLettre(l) {
+    const etat = { titre: l ? l.titre : '' };
+    const id = l ? l.id : AV.randId();
+    const spec = {
+      titre: l ? 'Ouvre quand ' + l.titre : 'Nouvelle lettre',
+      sousTitre: 'Écris ce qu\'elle doit lire dans ce moment-là : un petit mot, un vocal, une photo…',
+      path: cheminLettre(id), key, exists: !!l, rev: l ? l.rev : 0,
+      back: screenLettres, retour: '‹ Les lettres', publier: 'Publier la lettre', apercu: './?apercu&lettres',
+      top: setDirty => {
+        const champ = input({ value: etat.titre, placeholder: 'tu stresses pour un partiel', autocapitalize: 'off', spellcheck: 'true' });
+        champ.addEventListener('input', () => { etat.titre = champ.value; setDirty(); });
+        const del = l ? h('button', { class: 'mini danger', type: 'button', onclick: () => supprimerLettre(l) }, 'Supprimer la lettre') : null;
+        return h('section', { class: 'element' },
+          h('div', { class: 'el-tete' }, h('h3', {}, '✉️ Sur l\'enveloppe'), del),
+          h('label', { class: 'champ' }, h('span', { class: 'champ-label' }, 'Ouvre quand…'), champ),
+          h('details', { class: 'idees-wrap' }, h('summary', {}, 'Des idées'), h('div', { class: 'idees' }, IDEES_LETTRES.map(t => h('button', { type: 'button', class: 'idee', onclick: () => { etat.titre = t; champ.value = t; setDirty(); } }, t)))));
+      },
+      valider: () => (String(etat.titre).trim() ? null : 'Écris ce qu\'il y a sur l\'enveloppe (« Ouvre quand… »).'),
+      appliquer: async ({ out, fresh }) => {
+        const list = (fresh.lettres || []).filter(x => x.id !== id);
+        if (out.length) {
+          const entree = { id, titre: String(etat.titre).trim().replace(/^ouvre quand\s*/i, ''), rev: Date.now(), n: out.length };
+          const pos = (fresh.lettres || []).findIndex(x => x.id === id);
+          if (pos >= 0) list.splice(pos, 0, entree); else list.push(entree);
+        }
+        fresh.lettres = list;
+      },
+    };
+    screenDay(0, spec);
+  }
+  async function supprimerLettre(l) {
+    if (!confirm(`Supprimer la lettre « Ouvre quand ${l.titre} » ?`)) return;
+    try {
+      const fresh = await loadManifest();
+      const files = [{ path: cheminLettre(l.id), bytes: null }];
+      try {
+        const data = await readEncrypted(cheminLettre(l.id), l.rev);
+        for (const it of (data ? JSON.parse(AV.td.decode(data)).items : []) || []) if (it.media) files.push({ path: AV.paths.media(it.media), bytes: null });
+      } catch { /* médias déjà absents */ }
+      fresh.lettres = (fresh.lettres || []).filter(x => x.id !== l.id);
+      files.push({ path: AV.paths.manifest, bytes: await AV.encryptJSON(key, fresh) });
+      await gh.commit(files, 'Calendrier de l\'Avent : lettre supprimée');
+      manifest = fresh;
+      toast('Lettre supprimée');
+    } catch (e) { toast(errText(e, 'Suppression impossible'), true); }
+    window.onbeforeunload = null;
+    screenLettres();
+  }
+
+  // ---------------------------------------------------------------- écrin secret (2e code sur l'écran verrouillé)
+  async function cleSecrete(code, kdf) { return AV.deriveKey(code, kdf); }
+  async function screenSecret() {
+    loading('Ouverture de l\'écrin secret…');
+    try { await loadManifest(); } catch (e) { toast(errText(e, 'Chargement impossible'), true); return screenBoard(); }
+    const s = manifest.secret;
+    if (!s || !config.secret) return formCodeSecret(null);
+    const k2 = await cleSecrete(s.code, config.secret.kdf);
+    if (!(await AV.checkKey(k2, config.secret))) return formCodeSecret('Le code de l\'écrin secret enregistré ne correspond plus. Choisis-en un nouveau.');
+    screenDay(0, {
+      titre: '✦ L\'écrin secret',
+      sousTitre: 'Il s\'ouvre quand elle tape ce code sur l\'écran verrouillé, à la place de son code habituel. Elle revient ensuite à l\'écran verrouillé.',
+      path: 'data/secret.bin', key: k2, exists: !!s.n, rev: s.rev,
+      back: screenBoard, retour: '‹ Les 24 jours', publier: 'Publier l\'écrin secret', apercu: './?apercu&secret',
+      top: () => h('section', { class: 'element' },
+        h('div', { class: 'el-tete' }, h('h3', {}, '🔑 Le code de l\'écrin : ' + s.code)),
+        h('p', { class: 'petit' }, 'À toi de lui glisser un indice (une date à vous, une devinette…). Changer ce code vide l\'écrin secret.'),
+        h('button', { class: 'lien', type: 'button', onclick: () => { if (confirm('Changer le code de l\'écrin secret ? Son contenu actuel sera effacé.')) formCodeSecret(null, true); } }, 'Changer le code de l\'écrin')),
+      appliquer: async ({ out, fresh }) => { fresh.secret = { ...(fresh.secret || s), n: out.length, rev: Date.now() }; },
+    });
+  }
+  function formCodeSecret(erreurTexte, remplacer = false) {
+    const c1 = input({ placeholder: '6 chiffres', inputmode: 'numeric', maxlength: '6', pattern: '[0-9]*' });
+    const c2 = input({ placeholder: 'Les mêmes 6 chiffres', inputmode: 'numeric', maxlength: '6', pattern: '[0-9]*' });
+    const err = errorBox();
+    if (erreurTexte) err.textContent = erreurTexte;
+    const btn = h('button', { class: 'btn-plein', type: 'submit' }, 'Créer l\'écrin secret');
+    const form = h('form', { class: 'carte' },
+      h('h2', {}, 'Choisis le code de l\'écrin'),
+      h('p', { class: 'texte' }, 'Un deuxième code à 6 chiffres, différent de son code habituel : une date à vous, un anniversaire… Quand elle le tape sur l\'écran verrouillé, l\'écrin secret s\'ouvre.'),
+      field('Code de l\'écrin', c1), field('Confirme le code', c2), btn, err);
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      err.textContent = '';
+      const code = c1.value.trim();
+      if (!/^\d{6}$/.test(code)) { err.textContent = 'Le code doit faire exactement 6 chiffres.'; return; }
+      if (code !== c2.value.trim()) { err.textContent = 'Les deux codes ne sont pas identiques.'; return; }
+      await busy(btn, 'Création…', async progress => {
+        try {
+          if (await AV.checkKey(await AV.deriveKey(code, config.kdf), config)) { err.textContent = 'C\'est déjà son code habituel : choisis-en un autre.'; return; }
+          const kdf = { salt: AV.toB64(crypto.getRandomValues(new Uint8Array(16))), iterations: 310000 };
+          const k2 = await cleSecrete(code, kdf);
+          const conf = { ...config, secret: { kdf, verifier: AV.toB64(await AV.encryptJSON(k2, { ok: 'avent', at: new Date().toISOString() })) } };
+          const fresh = await loadManifest();
+          const files = [{ path: AV.paths.config, bytes: AV.te.encode(JSON.stringify(conf, null, 2)) }];
+          if (remplacer && fresh.secret && fresh.secret.n) files.push({ path: 'data/secret.bin', bytes: null });
+          fresh.secret = { code, n: 0, rev: Date.now() };
+          files.push({ path: AV.paths.manifest, bytes: await AV.encryptJSON(key, fresh) });
+          await gh.commit(files, 'Calendrier de l\'Avent : écrin secret', progress);
+          config = conf; manifest = fresh;
+          toast('Code enregistré. Remplis maintenant l\'écrin secret.', true);
+          screenSecret();
+        } catch (ex) { err.textContent = errText(ex, 'Création impossible'); }
+      });
+    });
+    AV.put(app, h('button', { class: 'retour', type: 'button', onclick: screenBoard }, '‹ Les 24 jours'),
+      header('✦ L\'écrin secret', 'Un écrin bonus caché, qui ne s\'ouvre qu\'avec un code à vous.'), form);
   }
 
   // ---------------------------------------------------------------- onglet : notifications push
@@ -601,6 +729,15 @@
         if (!bytes) continue;
         for (const it of JSON.parse(AV.td.decode(bytes)).items || []) if (it.type === 'coupon') bons.push({ ...it, day: d });
       }
+      for (const l of fresh.lettres || []) {
+        const bytes = await readEncrypted(cheminLettre(l.id), l.rev);
+        if (!bytes) continue;
+        for (const it of JSON.parse(AV.td.decode(bytes)).items || []) if (it.type === 'coupon') bons.push({ ...it, day: 0, ou: `Dans la lettre « Ouvre quand ${l.titre} »` });
+      }
+      if (fresh.secret && fresh.secret.n && config.secret) {
+        const bytes = await readEncrypted('data/secret.bin', fresh.secret.rev, await cleSecrete(fresh.secret.code, config.secret.kdf));
+        for (const it of (bytes ? JSON.parse(AV.td.decode(bytes)).items : []) || []) if (it.type === 'coupon') bons.push({ ...it, day: 0, ou: 'Dans l\'écrin secret' });
+      }
     } catch (e) {
       console.error('Bons', e);
       toast(errText(e, 'Impossible de charger ses bons'), true);
@@ -620,9 +757,10 @@
         h('span', { class: 'bon-ligne-emoji', 'aria-hidden': 'true' }, b.emoji || '🎁'),
         h('div', { class: 'bon-ligne-texte' },
           h('strong', {}, 'Bon pour ' + (b.title || 'une surprise')),
-          h('span', {}, etat === 'avenir' ? `Dans l'écrin du ${AV.dateLabel(b.day, config.year, false)}`
-            : u ? `Trouvé le ${AV.dateLabel(b.day, config.year, false)} · utilisé le ${fmt(u)}`
-              : `Trouvé le ${AV.dateLabel(b.day, config.year, false)}`)),
+          h('span', {}, b.ou ? (u ? `${b.ou} · utilisé le ${fmt(u)}` : b.ou)
+            : etat === 'avenir' ? `Dans l'écrin du ${AV.dateLabel(b.day, config.year, false)}`
+              : u ? `Trouvé le ${AV.dateLabel(b.day, config.year, false)} · utilisé le ${fmt(u)}`
+                : `Trouvé le ${AV.dateLabel(b.day, config.year, false)}`)),
         btn);
     }
     function draw() {
@@ -661,14 +799,14 @@
       body);
   }
 
-  // ---------------------------------------------------------------- changer le code secret
+  // ---------------------------------------------------------------- changer son code (celui de chaque visite)
   function codeCard() {
     const c1 = input({ placeholder: 'Nouveau code (6 chiffres)', inputmode: 'numeric', maxlength: '6', pattern: '[0-9]*' });
     const c2 = input({ placeholder: 'Le même, une deuxième fois', inputmode: 'numeric', maxlength: '6', pattern: '[0-9]*' });
     const err = errorBox();
     const btn = h('button', { class: 'btn-plein', type: 'submit' }, 'Changer le code');
     const form = h('form', { class: 'carte' },
-      h('h2', {}, 'Changer le code secret'),
+      h('h2', {}, 'Changer son code'),
       h('p', { class: 'texte' }, 'Toutes les surprises déjà publiées sont rechiffrées avec le nouveau code, en une seule publication. L\'ancien code ne marchera plus : pense à donner le nouveau à Lalie.'),
       field('Nouveau code', c1), field('Confirme le nouveau code', c2), btn, err);
     form.addEventListener('submit', async e => {
@@ -677,7 +815,8 @@
       const code = c1.value.trim();
       if (!/^\d{6}$/.test(code)) { err.textContent = 'Le code doit faire exactement 6 chiffres.'; return; }
       if (code !== c2.value.trim()) { err.textContent = 'Les deux codes ne sont pas identiques.'; return; }
-      if (!confirm(`Remplacer le code secret par ${code} ? L'ancien ne fonctionnera plus.`)) return;
+      if (manifest.secret && manifest.secret.code === code) { err.textContent = 'C\'est le code de l\'écrin secret : choisis-en un autre.'; return; }
+      if (!confirm(`Remplacer son code par ${code} ? L'ancien ne fonctionnera plus.`)) return;
       await busy(btn, 'Préparation…', async progress => {
         try {
           await changeCode(code, progress);
@@ -714,6 +853,20 @@
         plain.set(mp, mb);
       }
     }
+    for (const l of fresh.lettres || []) {
+      progress('Lecture des lettres…');
+      const p = cheminLettre(l.id);
+      const bytes = await readEncrypted(p, l.rev);
+      if (!bytes) continue;
+      plain.set(p, bytes);
+      for (const it of JSON.parse(AV.td.decode(bytes)).items || []) {
+        if (!it.media) continue;
+        const mp = AV.paths.media(it.media);
+        if (plain.has(mp)) continue;
+        const mb = await readEncrypted(mp, 1);
+        if (mb) plain.set(mp, mb);
+      }
+    }
     // 2. Nouvelle clé, nouveau sel, nouveau vérificateur
     progress('Chiffrement…');
     const kdf = { salt: AV.toB64(crypto.getRandomValues(new Uint8Array(16))), iterations: 310000 };
@@ -729,20 +882,30 @@
   }
 
   // ---------------------------------------------------------------- écran : un jour
-  async function screenDay(d) {
-    loading('J\'ouvre le ' + AV.dateLabel(d, config.year, false) + '…');
+  // spec (facultatif) : { titre, sousTitre, path, key, exists, rev, back, retour, top(setDirty), valider(), appliquer({ out, files, fresh }), apercu, publier }
+  async function screenDay(d, spec = null) {
+    const K = spec ? spec.key : key;
+    const back = spec ? spec.back : screenBoard;
+    loading(spec ? 'Ouverture…' : 'J\'ouvre le ' + AV.dateLabel(d, config.year, false) + '…');
     let items = [];
-    const published = new Set(); // médias déjà en ligne pour ce jour
+    const published = new Set(); // médias déjà en ligne pour ce contenu
     try {
-      const info = manifest.days[d] || manifest.days[String(d)];
-      if (info) {
-        const data = await readEncrypted(AV.paths.day(d), info.rev);
-        if (data) items = JSON.parse(AV.td.decode(data)).items || [];
+      if (spec) {
+        if (spec.exists) {
+          const data = await readEncrypted(spec.path, spec.rev, K);
+          if (data) items = JSON.parse(AV.td.decode(data)).items || [];
+        }
+      } else {
+        const info = manifest.days[d] || manifest.days[String(d)];
+        if (info) {
+          const data = await readEncrypted(AV.paths.day(d), info.rev);
+          if (data) items = JSON.parse(AV.td.decode(data)).items || [];
+        }
       }
     } catch (e) {
-      console.error('Ouverture du jour', d, e);
-      toast(errText(e, `Impossible d'ouvrir le ${AV.dateLabel(d, config.year, false)}`), true);
-      return screenBoard();
+      console.error('Ouverture', d, e);
+      toast(errText(e, spec ? 'Impossible d\'ouvrir ce contenu' : `Impossible d'ouvrir le ${AV.dateLabel(d, config.year, false)}`), true);
+      return back();
     }
     items.forEach(it => { if (it.media) published.add(it.media); });
     const removed = new Set();
@@ -752,19 +915,19 @@
 
     const list = h('div', { class: 'elements' });
     const status = h('p', { class: 'etat-pub', role: 'status' });
-    const pubBtn = h('button', { class: 'btn-plein', type: 'button', disabled: true }, `Publier le ${AV.dateLabel(d, config.year, false)}`);
+    const pubBtn = h('button', { class: 'btn-plein', type: 'button', disabled: true }, spec ? spec.publier : `Publier le ${AV.dateLabel(d, config.year, false)}`);
     const setDirty = () => { dirty = true; pubBtn.disabled = false; status.textContent = 'Modifications non publiées'; };
 
     const leave = () => {
       if (dirty && !confirm('Tu as des modifications non publiées. Quitter quand même ?')) return;
       stopAllAudio();
       window.onbeforeunload = null;
-      screenBoard();
+      back();
     };
 
     function render() {
       AV.put(list, ...items.map((it, i) => itemEditor(it, i)));
-      if (!items.length) AV.add(list, h('p', { class: 'vide-msg' }, 'Cette case est vide. Ajoute une ou plusieurs surprises : elles s\'afficheront dans cet ordre.'));
+      if (!items.length) AV.add(list, h('p', { class: 'vide-msg' }, spec ? 'Vide pour l\'instant. Ajoute un petit mot, un vocal, une photo ou un bon.' : 'Cette case est vide. Ajoute une ou plusieurs surprises : elles s\'afficheront dans cet ordre.'));
     }
     function move(i, dir) { const j = i + dir; if (j < 0 || j >= items.length) return; [items[i], items[j]] = [items[j], items[i]]; setDirty(); render(); }
     function remove(i) {
@@ -837,7 +1000,7 @@
       const pick = h('button', { type: 'button', class: 'btn-fil sombre', onclick: () => file.click() }, it.media || it._pending ? 'Changer la photo' : 'Choisir une photo');
       const showUrl = url => AV.put(preview, h('img', { src: url, alt: '' }));
       if (it._pending) showUrl(it._previewUrl);
-      else if (it.media) mediaURL(it).then(showUrl).catch(() => AV.put(preview, h('p', { class: 'petit' }, 'Aperçu indisponible')));
+      else if (it.media) mediaURL(it, K).then(showUrl).catch(() => AV.put(preview, h('p', { class: 'petit' }, 'Aperçu indisponible')));
       else AV.put(preview, h('p', { class: 'petit' }, 'Aucune photo pour l\'instant'));
       file.addEventListener('change', async () => {
         const f = file.files[0];
@@ -942,7 +1105,7 @@
       });
 
       if (it._pending) drawIdle(it._previewUrl);
-      else if (it.media) { AV.put(zone, h('p', { class: 'petit' }, 'Chargement…')); mediaURL(it).then(u => drawIdle(u)).catch(() => drawIdle(null)); }
+      else if (it.media) { AV.put(zone, h('p', { class: 'petit' }, 'Chargement…')); mediaURL(it, K).then(u => drawIdle(u)).catch(() => drawIdle(null)); }
       else drawIdle(null);
 
       return h('div', { class: 'el-corps' }, zone, file,
@@ -954,6 +1117,7 @@
       if (empty) { toast(empty.type === 'photo' ? 'Une photo n\'a pas encore d\'image.' : 'Une note vocale n\'a pas encore d\'enregistrement.', true); return; }
       const emptyCoupon = items.find(it => it.type === 'coupon' && !String(it.title || '').trim());
       if (emptyCoupon) { toast('Un bon n\'a pas de titre (« Bon pour… »).', true); return; }
+      if (spec && spec.valider) { const err = spec.valider(); if (err) { toast(err, true); return; } }
 
       await busy(pubBtn, 'Chiffrement…', async progress => {
         try {
@@ -965,7 +1129,7 @@
             for (const [k, v] of Object.entries(it)) if (!k.startsWith('_')) o[k] = v;
             if (it._pending) {
               const id = AV.randId();
-              files.push({ path: AV.paths.media(id), bytes: await AV.encrypt(key, it._pending) });
+              files.push({ path: AV.paths.media(id), bytes: await AV.encrypt(K, it._pending) });
               newIds.set(it, id);
               o.media = id;
             }
@@ -973,7 +1137,11 @@
             out.push(o);
           }
           const fresh = await loadManifest();
-          if (out.length) {
+          if (spec) {
+            if (out.length) files.push({ path: spec.path, bytes: await AV.encryptJSON(K, { v: 1, items: out }) });
+            else if (spec.exists) files.push({ path: spec.path, bytes: null });
+            await spec.appliquer({ out, files, fresh });
+          } else if (out.length) {
             files.push({ path: AV.paths.day(d), bytes: await AV.encryptJSON(key, { v: 1, day: d, items: out }) });
             fresh.days[d] = { rev: Date.now(), n: out.length };
           } else if (fresh.days[d] || fresh.days[String(d)]) {
@@ -982,9 +1150,12 @@
           }
           fresh.updatedAt = new Date().toISOString();
           files.push({ path: AV.paths.manifest, bytes: await AV.encryptJSON(key, fresh) });
-          const accFresh = buildAccueil(fresh, (await readAccueil()) || {});
-          if (notifJour.trim()) accFresh.jours[d] = notifJour.trim(); else delete accFresh.jours[d];
-          files.push(accueilFile(accFresh));
+          let accFresh = accueil;
+          if (!spec) {
+            accFresh = buildAccueil(fresh, (await readAccueil()) || {});
+            if (notifJour.trim()) accFresh.jours[d] = notifJour.trim(); else delete accFresh.jours[d];
+            files.push(accueilFile(accFresh));
+          }
           for (const m of removed) files.push({ path: AV.paths.media(m), bytes: null });
 
           await gh.commit(files, 'Calendrier de l\'Avent : mise à jour', progress);
@@ -994,7 +1165,8 @@
           removed.forEach(m => published.delete(m));
           removed.clear();
           dirty = false;
-          status.textContent = d <= up ? 'Publié. Visible sur sa page d\'ici 2 à 3 minutes (le temps que ton site se reconstruise).' : `Publié. Elle le découvrira le ${AV.dateLabel(d, config.year, false)}.`;
+          if (spec) { spec.exists = out.length > 0; spec.rev = Date.now(); }
+          status.textContent = spec || d <= up ? 'Publié. Visible sur sa page d\'ici 2 à 3 minutes (le temps que ton site se reconstruise).' : `Publié. Elle le découvrira le ${AV.dateLabel(d, config.year, false)}.`;
           toast('Publié !');
         } catch (e) {
           console.error('Publication', e);
@@ -1015,11 +1187,11 @@
       h('button', { type: 'button', class: 'ajout', onclick: () => add('photo') }, h('span', {}, '📷'), 'Photo'));
 
     AV.put(app, 
-      h('button', { class: 'retour', type: 'button', onclick: leave }, '‹ Les 24 jours'),
-      header(d === 24 ? 'Le 24 : le cadeau' : AV.cap(AV.dateLabel(d, config.year, false)),
+      h('button', { class: 'retour', type: 'button', onclick: leave }, spec ? spec.retour : '‹ Les 24 jours'),
+      spec ? header(spec.titre, spec.sousTitre) : header(d === 24 ? 'Le 24 : le cadeau' : AV.cap(AV.dateLabel(d, config.year, false)),
         d === 24 ? 'La dernière case, avec confettis à l\'ouverture. Mets-y ton indice ou ton message pour le cadeau.' : AV.cap(AV.dateLabel(d, config.year))),
-      d <= up ? h('p', { class: 'alerte' }, 'Cette case est déjà ouvrable : elle verra tes changements peu après la publication.') : null,
-      (() => {
+      !spec && d <= up ? h('p', { class: 'alerte' }, 'Cette case est déjà ouvrable : elle verra tes changements peu après la publication.') : null,
+      spec ? (spec.top ? spec.top(setDirty) : null) : (() => {
         const n = input({ value: notifJour, placeholder: (accueil && accueil.texte) || DEFAULT_NOTIF, autocapitalize: 'sentences', spellcheck: 'true' });
         n.addEventListener('input', () => { notifJour = n.value; setDirty(); });
         return h('section', { class: 'element el-notif' },
@@ -1030,7 +1202,7 @@
       h('h2', { class: 'ajouts-titre' }, 'Ajouter une surprise'),
       adders,
       h('div', { class: 'barre-pub' }, status, pubBtn,
-        h('a', { class: 'lien', href: `./?apercu&jour=${d}`, target: '_blank', rel: 'noopener' }, 'Voir l\'aperçu de ce jour')));
+        h('a', { class: 'lien', href: spec ? spec.apercu : `./?apercu&jour=${d}`, target: '_blank', rel: 'noopener' }, spec ? 'Voir l\'aperçu' : 'Voir l\'aperçu de ce jour')));
     window.onbeforeunload = () => (dirty ? true : undefined);
   }
 
@@ -1045,24 +1217,24 @@
     return m ? `${prefix} : ${m}` : prefix + '.';
   }
   // Lit un fichier chiffré : d'abord via l'API GitHub, puis via la copie publiée sur le site
-  async function readEncrypted(rel, rev) {
+  async function readEncrypted(rel, rev, k = key) {
     let lastErr = null;
     try {
       const b = await gh.read(rel);
-      if (b) return await AV.decrypt(key, b);
+      if (b) return await AV.decrypt(k, b);
     } catch (e) { lastErr = e; console.warn('Lecture API', rel, e); }
     try {
       const b = await AV.fetchBytes(rel + '?v=' + (rev || Date.now()));
-      if (b) return await AV.decrypt(key, b);
+      if (b) return await AV.decrypt(k, b);
     } catch (e) { lastErr = lastErr || e; console.warn('Lecture site', rel, e); }
     if (lastErr) throw lastErr;
     return null;
   }
 
-  async function mediaURL(it) {
+  async function mediaURL(it, k = key) {
     if (mediaCache.has(it.media)) return mediaCache.get(it.media);
     const p = (async () => {
-      const plain = await readEncrypted(AV.paths.media(it.media), 1);
+      const plain = await readEncrypted(AV.paths.media(it.media), 1, k);
       if (!plain) throw new Error('introuvable');
       return URL.createObjectURL(new Blob([plain], { type: it.mime || '' }));
     })();

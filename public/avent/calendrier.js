@@ -173,6 +173,8 @@ const Son = (() => {
     bell: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     ticket: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 7v10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/></svg>',
     coffret: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    lettre: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 7l8.5 6.5L20.5 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    serrure: '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="9.5" r="3.6" fill="currentColor"/><path d="M10.2 11.5h3.6l1.2 8h-6z" fill="currentColor"/></svg>',
     sonOn: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     sonOff: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     share: '<svg class="ico-partage" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
@@ -186,6 +188,8 @@ const Son = (() => {
   let statusEl = null;
   let countdownTimer = null;
   let bonsBtn = null;
+  const lettresOuvertes = new Set(store.get('lettresOuvertes', []));
+  const lettreCache = new Map();
   const isStandalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   // Les bons des écrins déjà ouverts avant cette version ne sont pas à gratter
   if (!store.get('gratteBase')) store.set('gratteBase', [...opened]);
@@ -219,6 +223,10 @@ const Son = (() => {
     renderCalendar(true);
     majBadge();
     if (apresNoel() && (preview || !store.get('resumeVu'))) setTimeout(openResume, 900);
+    if (preview && params.has('lettres')) setTimeout(() => openLettres(), 500);
+    if (preview && params.has('secret') && manifest.secret && config.secret) {
+      AV.deriveKey(manifest.secret.code, config.secret.kdf).then(k2 => setTimeout(() => openSecret(k2), 500)).catch(() => toast('Aperçu de l\'écrin secret impossible'));
+    }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* pas de notifications */ });
     if (!Son.muet()) {
       Son.musique();
@@ -336,8 +344,25 @@ const Son = (() => {
         if (digits.length === 6) { busy = true; await AV.sleep(90); await verify(); }
       }
       async function verify() {
-        let ok = false, k = null;
-        try { k = await AV.deriveKey(digits, config.kdf); ok = await AV.checkKey(k, config); } catch { ok = false; }
+        let ok = false, k = null, k2 = null;
+        try {
+          const essais = [AV.deriveKey(digits, config.kdf)];
+          if (config.secret) essais.push(AV.deriveKey(digits, config.secret.kdf));
+          [k, k2] = await Promise.all(essais);
+          ok = await AV.checkKey(k, config);
+        } catch { ok = false; }
+        if (!ok && k2) {
+          let secretOk = false;
+          try { secretOk = await AV.checkKey(k2, config.secret); } catch { secretOk = false; }
+          if (secretOk) {
+            Son.grandCarillon();
+            if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+            screen.classList.add('secret-trouve');
+            await AV.sleep(reduceMotion ? 0 : 420);
+            openSecret(k2, () => { screen.classList.remove('secret-trouve'); digits = ''; draw(); busy = false; });
+            return;
+          }
+        }
         if (ok) {
           key = k;
           Son.deverrouille();
@@ -418,6 +443,7 @@ const Son = (() => {
       h('div', { class: 'actions' },
         (bonsBtn = h('button', { class: 'btn-filet', type: 'button', onclick: openCoupons }, svg(ICO.ticket), 'Mes bons', h('span', { class: 'pastille', hidden: true }))),
         h('button', { class: 'btn-filet', type: 'button', onclick: openCoffret }, svg(ICO.coffret), 'Mon coffret'),
+        (manifest.lettres || []).length ? h('button', { class: 'btn-filet', type: 'button', onclick: () => openLettres() }, svg(ICO.lettre), 'Ouvre quand…') : null,
         unlocked < 24 || preview ? h('button', { class: 'btn-filet', type: 'button', onclick: openReminderSheet }, svg(ICO.bell), 'Rappel de 10h') : null),
       apresNoel() ? h('section', { class: 'encart encart-resume' },
         h('h2', {}, 'Ton Avent en résumé'),
@@ -427,14 +453,24 @@ const Son = (() => {
       manifest.fromName ? h('p', { class: 'pied' }, `Créé pour toi par ${manifest.fromName} `, h('span', { class: 'coeur' }, svg(icons.heart))) : null));
   }
 
+  // Tous les bons trouvés : dans les écrins ouverts, puis dans les lettres ouvertes
+  async function bonsTrouves() {
+    const found = [];
+    const days = Object.keys(manifest.days).map(Number).filter(d => d <= unlocked && opened.has(d)).sort((a, b) => a - b);
+    for (const d of days) {
+      try { for (const it of ((await getDay(d)) || {}).items || []) if (it.type === 'coupon') found.push([it, d, true]); } catch { /* jour indisponible */ }
+    }
+    for (const l of (manifest.lettres || []).filter(x => lettresOuvertes.has(x.id))) {
+      try { for (const it of ((await getLettre(l)) || {}).items || []) if (it.type === 'coupon') found.push([it, 'l-' + l.id, `Dans « Ouvre quand ${l.titre} »`]); } catch { /* lettre indisponible */ }
+    }
+    return found;
+  }
+
   // Pastille « 2 à utiliser » sur « Mes bons »
   async function majBadge() {
-    if (!bonsBtn) return;
-    let n = 0;
+    if (!bonsBtn || !manifest) return;
     const used = store.get('bons', {}), usedM = manifest.bonsUtilises || {};
-    for (const d of Object.keys(manifest.days).map(Number).filter(x => x <= unlocked && opened.has(x))) {
-      try { for (const it of ((await getDay(d)) || {}).items || []) if (it.type === 'coupon' && !used[it.id] && !usedM[it.id]) n++; } catch { /* hors ligne */ }
-    }
+    const n = (await bonsTrouves()).filter(([it]) => !used[it.id] && !usedM[it.id]).length;
     const p = bonsBtn.querySelector('.pastille');
     if (!p) return;
     p.hidden = !n;
@@ -536,7 +572,7 @@ const Son = (() => {
     const p = (async () => {
       const b = await AV.fetchBytes(AV.paths.media(item.media));
       if (!b) throw new Error('média introuvable');
-      const plain = await AV.decrypt(key, b);
+      const plain = await AV.decrypt(item._cle || key, b);
       return URL.createObjectURL(new Blob([plain], { type: item.mime || 'application/octet-stream' }));
     })();
     mediaCache.set(item.media, p);
@@ -683,18 +719,19 @@ const Son = (() => {
   }
 
   function couponCard(it, d, withDay = false) {
+    const M = manifest || { fromName: accueil.from };
     const actions = h('div', { class: 'bon-actions' });
     const card = h('div', { class: 'bon' },
-      withDay ? h('span', { class: 'bon-jour' }, 'Trouvé le ' + AV.dateLabel(d, year, false)) : null,
+      withDay ? h('span', { class: 'bon-jour' }, typeof withDay === 'string' ? withDay : 'Trouvé le ' + AV.dateLabel(d, year, false)) : null,
       h('span', { class: 'bon-emoji', 'aria-hidden': 'true' }, it.emoji || '🎁'),
       h('p', { class: 'bon-pour' }, 'Bon pour'),
       h('h3', { class: 'bon-titre' }, it.title || 'une surprise'),
       it.details ? h('p', { class: 'bon-details' }, it.details) : null,
       actions);
 
-    const who = manifest.fromName || 'lui';
+    const who = M.fromName || 'lui';
     const text = `J'utilise mon bon pour ${it.title || 'une surprise'} 😘`;
-    const phone = (manifest.fromPhone || '').replace(/[^\d+]/g, '');
+    const phone = (M.fromPhone || '').replace(/[^\d+]/g, '');
     const notifyBtn = cls => {
       if (phone) return h('a', { class: cls, href: `sms:${phone}${isIOS ? '&' : '?'}body=${encodeURIComponent(text)}` }, `Prévenir ${who}`);
       return h('button', {
@@ -706,7 +743,7 @@ const Son = (() => {
     };
     const draw = justUsed => {
       const local = store.get('bons', {})[it.id];
-      const u = local || (manifest.bonsUtilises || {})[it.id];
+      const u = local || (M.bonsUtilises || {})[it.id];
       card.classList.toggle('est-utilise', !!u);
       card.querySelector('.cachet')?.remove();
       if (u) {
@@ -730,7 +767,7 @@ const Son = (() => {
       }
     };
     draw(false);
-    const dejaVu = gratteBase.has(d) || (store.get('grattes', [])).includes(it.id) || store.get('bons', {})[it.id] || (manifest.bonsUtilises || {})[it.id];
+    const dejaVu = gratteBase.has(d) || (store.get('grattes', [])).includes(it.id) || store.get('bons', {})[it.id] || (M.bonsUtilises || {})[it.id];
     if (!dejaVu) grattage(card, it);
     return card;
   }
@@ -907,21 +944,116 @@ const Son = (() => {
     aller(0);
   }
 
+  // ---------------------------------------------------------------- l'écrin secret (2e code sur l'écran verrouillé)
+  async function openSecret(k2, onClose) {
+    const { body } = openSheet({ cls: 'feuille-secret', onClose });
+    const list = h('div', { class: 'contenus' }, h('p', { class: 'attente' }, 'J\'ouvre l\'écrin secret…'));
+    AV.add(body,
+      h('div', { class: 'feuille-tete' },
+        h('div', { class: 'secret-serrure', 'aria-hidden': 'true' }, svg(ICO.serrure)),
+        h('p', { class: 'secret-sur' }, 'Tu as trouvé'),
+        h('h2', { class: 'metal' }, 'L\'écrin secret'),
+        h('p', { class: 'date' }, 'Celui-ci ne figure sur aucun calendrier.')),
+      list);
+    if (!reduceMotion) setTimeout(poussiereDor, 300);
+    let data = null;
+    try {
+      const b = await AV.fetchBytes('data/secret.bin?t=' + Date.now());
+      if (b) data = await AV.decryptJSON(k2, b);
+    } catch {
+      AV.put(list, h('p', { class: 'attente' }, 'L\'écrin secret ne s\'ouvre pas pour l\'instant. Vérifie ta connexion et réessaie.'));
+      return;
+    }
+    const items = (data && data.items) || [];
+    if (!items.length) { AV.put(list, h('div', { class: 'mot' }, h('p', {}, 'Bien trouvé… mais l\'écrin est encore vide. Reviens un peu plus tard ❤️'))); return; }
+    items.forEach(it => { it._cle = k2; });
+    AV.put(list, items.map(it => renderItem(it, 'secret')));
+  }
+
+  // ---------------------------------------------------------------- lettres « Ouvre quand… »
+  async function getLettre(l) {
+    if (lettreCache.has(l.id)) return lettreCache.get(l.id);
+    const b = await AV.fetchBytes(`data/l-${l.id}.bin?v=${l.rev || 0}`);
+    if (!b) return null;
+    const data = await AV.decryptJSON(key, b);
+    lettreCache.set(l.id, data);
+    return data;
+  }
+  function initiale() { return ((manifest.fromName || accueil.from || '').trim().charAt(0) || '♥').toUpperCase(); }
+  function enveloppe(l, ouverte) {
+    return h('div', { class: 'enveloppe' + (ouverte ? ' est-ouverte' : '') },
+      h('div', { class: 'env-papier', 'aria-hidden': 'true' }),
+      h('div', { class: 'env-dos', 'aria-hidden': 'true' }),
+      h('div', { class: 'env-rabat', 'aria-hidden': 'true' }),
+      h('div', { class: 'env-cachet', 'aria-hidden': 'true' }, h('span', {}, initiale())),
+      h('div', { class: 'env-texte' }, h('span', { class: 'env-sur' }, 'Ouvre quand'), h('span', { class: 'env-titre' }, l.titre)));
+  }
+  function openLettres() {
+    const lettres = manifest.lettres || [];
+    const { body, close } = openSheet({ cls: 'feuille-lettres' });
+    AV.add(body, h('div', { class: 'feuille-tete' },
+      h('span', { class: 'ornement', 'aria-hidden': 'true' }, '✦ ✦ ✦'),
+      h('h2', {}, 'Ouvre quand…'),
+      h('p', { class: 'date' }, 'Des lettres à ouvrir au bon moment. Pas avant.')));
+    if (!lettres.length) { AV.add(body, h('p', { class: 'attente' }, 'Aucune lettre pour l\'instant.')); return; }
+    const pile = h('div', { class: 'pile-lettres' });
+    for (const l of lettres) {
+      const lue = lettresOuvertes.has(l.id);
+      const env = enveloppe(l, lue);
+      const btn = h('button', { class: 'lettre', type: 'button', 'aria-label': `Ouvre quand ${l.titre}${lue ? ', déjà ouverte' : ''}` }, env, lue ? h('span', { class: 'lettre-relire' }, 'Relire') : null);
+      const zone = h('div', { class: 'lettre-zone' }, btn);
+      btn.addEventListener('click', () => {
+        Son.ensure(); Son.clic();
+        if (lettresOuvertes.has(l.id)) { lireLettre(l, false); return; }
+        if (zone.querySelector('.lettre-confirme')) return;
+        const conf = h('div', { class: 'lettre-confirme', role: 'group', 'aria-label': 'Confirmer' },
+          h('p', {}, `Cette lettre est pour quand ${l.titre}. C'est le moment ?`),
+          h('div', { class: 'rangee' },
+            h('button', { class: 'bon-btn plein', type: 'button', onclick: async () => {
+              conf.remove();
+              Son.carillon();
+              if (!reduceMotion) { env.classList.add('ouvre'); await AV.sleep(1100); }
+              if (!preview) { lettresOuvertes.add(l.id); store.set('lettresOuvertes', [...lettresOuvertes]); }
+              env.classList.remove('ouvre'); env.classList.add('est-ouverte');
+              if (!btn.querySelector('.lettre-relire')) AV.add(btn, h('span', { class: 'lettre-relire' }, 'Relire'));
+              lireLettre(l, true);
+              majBadge();
+            } }, 'Oui, je l\'ouvre'),
+            h('button', { class: 'bon-annuler', type: 'button', onclick: () => conf.remove() }, 'Pas encore')));
+        AV.add(zone, conf);
+      });
+      AV.add(pile, zone);
+    }
+    AV.add(body, pile);
+    return close;
+  }
+  async function lireLettre(l, premiere) {
+    const { body } = openSheet({ cls: 'feuille-lettre' });
+    const list = h('div', { class: 'contenus' }, h('p', { class: 'attente' }, 'Je déplie la lettre…'));
+    AV.add(body,
+      h('div', { class: 'feuille-tete' },
+        h('div', { class: 'cachet-brise', 'aria-hidden': 'true' }, h('span', {}, initiale())),
+        h('p', { class: 'secret-sur' }, 'Ouvre quand'),
+        h('h2', {}, l.titre)),
+      list);
+    if (premiere && !reduceMotion) setTimeout(poussiereDor, 250);
+    let data = null;
+    try { data = await getLettre(l); } catch {
+      AV.put(list, h('p', { class: 'attente' }, 'Cette lettre ne s\'ouvre pas pour l\'instant. Vérifie ta connexion et réessaie.'));
+      return;
+    }
+    const items = (data && data.items) || [];
+    AV.put(list, items.length ? items.map(it => renderItem(it, 'l-' + l.id)) : h('div', { class: 'mot' }, h('p', {}, 'Cette lettre est encore en train de s\'écrire ❤️')));
+  }
+
   // ---------------------------------------------------------------- mes bons
   async function openCoupons() {
     const { body } = openSheet();
     const list = h('div', { class: 'contenus' }, h('p', { class: 'attente' }, 'Je rassemble tes bons…'));
     AV.add(body, h('div', { class: 'feuille-tete' }, h('span', { class: 'ornement', 'aria-hidden': 'true' }, '✦ ✦ ✦'), h('h2', {}, 'Mes bons'), h('p', { class: 'date' }, 'Tous ceux que tu as trouvés dans tes écrins')), list);
-    const found = [];
-    const days = Object.keys(manifest.days).map(Number).filter(d => d <= unlocked && opened.has(d)).sort((a, b) => a - b);
-    for (const d of days) {
-      try {
-        const data = await getDay(d);
-        for (const it of (data && data.items) || []) if (it.type === 'coupon') found.push([it, d]);
-      } catch { /* jour indisponible */ }
-    }
+    const found = await bonsTrouves();
     AV.put(list, found.length
-      ? found.map(([it, d]) => couponCard(it, d, true))
+      ? found.map(([it, d, label]) => couponCard(it, d, label))
       : h('p', { class: 'attente' }, 'Tes bons apparaîtront ici dès que tu les trouveras dans les écrins.'));
   }
 
@@ -1046,10 +1178,10 @@ const Son = (() => {
 
 
   // ---------------------------------------------------------------- feuille, toast, poussière d'or
-  function openSheet({ gift = false } = {}) {
+  function openSheet({ gift = false, cls = '', onClose = null } = {}) {
     const closeBtn = h('button', { class: 'feuille-fermer', type: 'button', 'aria-label': 'Fermer' }, '×');
     const body = h('div', { class: 'feuille-corps' });
-    const sheet = h('div', { class: 'feuille' + (gift ? ' feuille-cadeau' : ''), role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }, closeBtn, body);
+    const sheet = h('div', { class: 'feuille' + (gift ? ' feuille-cadeau' : '') + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }, closeBtn, body);
     const veil = h('div', { class: 'voile' }, sheet);
     const prev = document.activeElement;
     const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.visionneuse')) close(); };
@@ -1057,7 +1189,7 @@ const Son = (() => {
       players.forEach(p => p.pause());
       veil.classList.remove('visible');
       document.removeEventListener('keydown', onKey);
-      setTimeout(() => { veil.remove(); if (!document.querySelector('.voile')) document.body.classList.remove('fige'); prev?.focus?.(); }, 320);
+      setTimeout(() => { veil.remove(); if (!document.querySelector('.voile')) document.body.classList.remove('fige'); prev?.focus?.(); if (onClose) onClose(); }, 320);
     }
     veil.addEventListener('click', e => { if (e.target === veil) close(); });
     closeBtn.addEventListener('click', close);

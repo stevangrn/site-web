@@ -508,12 +508,13 @@ const Son = (() => {
       }, `Prévenir ${who}`);
     };
     const draw = justUsed => {
-      const u = store.get('bons', {})[it.id];
+      const local = store.get('bons', {})[it.id];
+      const u = local || (manifest.bonsUtilises || {})[it.id];
       card.classList.toggle('est-utilise', !!u);
       card.querySelector('.cachet')?.remove();
       if (u) {
         AV.add(card, h('div', { class: 'cachet', 'aria-label': 'Bon utilisé' }, h('span', {}, 'Utilisé', h('br'), new Date(u).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))));
-        AV.put(actions, notifyBtn(justUsed ? 'bon-btn plein' : 'bon-annuler'));
+        AV.put(actions, local ? notifyBtn(justUsed ? 'bon-btn plein' : 'bon-annuler') : null);
       } else {
         const useBtn = h('button', { class: 'bon-btn', type: 'button' }, 'Utiliser ce bon');
         useBtn.addEventListener('click', () => {

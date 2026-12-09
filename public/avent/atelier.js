@@ -86,17 +86,26 @@
       }
       onProgress && onProgress('Publication…');
       const branch = encPath(this.c.branch);
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const ref = await this.req('GET', `${this.base}/git/ref/heads/${branch}`);
-        const parent = ref.object.sha;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const ref = await this.req('GET', `${this.base}/git/ref/heads/${branch}?t=${Date.now()}`);
+        let parent = ref.object.sha;
+        // Juste après une publication, GitHub peut encore renvoyer l'ancienne version de la branche :
+        // on repart alors de notre propre dernier commit.
+        if (this.lastHead && parent !== this.lastHead && Date.now() - this.lastAt < 120000 && attempt % 2 === 0) parent = this.lastHead;
         const pc = await this.req('GET', `${this.base}/git/commits/${parent}`);
         const tree = await this.req('POST', `${this.base}/git/trees`, { base_tree: pc.tree.sha, tree: entries });
         const c = await this.req('POST', `${this.base}/git/commits`, { message, tree: tree.sha, parents: [parent] });
         try {
           await this.req('PATCH', `${this.base}/git/refs/heads/${branch}`, { sha: c.sha });
+          this.lastHead = c.sha; this.lastAt = Date.now();
           return c.sha;
         } catch (e) {
-          if (e.status === 422 && attempt < 2) continue; // quelqu'un a poussé entre-temps : on recommence
+          if (e.status === 422 && attempt < 5) { // la branche a bougé, ou GitHub n'est pas encore à jour : on patiente
+            onProgress && onProgress('GitHub met à jour, nouvel essai…');
+            await AV.sleep(1200 * (attempt + 1));
+            continue;
+          }
+          if (e.status === 422) e.message = 'GitHub n\'a pas accepté la publication (la branche a changé entre-temps). Attends une minute et republie.';
           throw e;
         }
       }
@@ -371,6 +380,7 @@
         h('div', { class: 'actions' },
           h('a', { class: 'btn-fil', href: './?apercu', target: '_blank', rel: 'noopener' }, 'Aperçu complet'),
           h('a', { class: 'btn-fil', href: './', target: '_blank', rel: 'noopener' }, 'Sa page'),
+          h('button', { class: 'btn-fil', type: 'button', onclick: screenBons }, '🎟️ Bons'),
           h('button', { class: 'btn-fil', type: 'button', onclick: screenSettings }, 'Réglages'))),
       next && next <= up ? h('p', { class: 'alerte' }, `La case du ${AV.dateLabel(next, config.year, false)} est déjà ouvrable et elle est vide : remplis-la vite !`) : null,
       grid,
@@ -415,6 +425,7 @@
     AV.put(app, 
       h('button', { class: 'retour', type: 'button', onclick: screenBoard }, '‹ Les 24 jours'),
       header('Réglages', null), form,
+      codeCard(),
       h('section', { class: 'carte' },
         h('h2', {}, 'Cet appareil'),
         h('div', { class: 'actions' },
@@ -425,6 +436,146 @@
               store.del('atelier'); store.del('key'); cfg = null; key = null; screenConnect();
             },
           }, 'Verrouiller l\'atelier ici'))));
+  }
+
+  // ---------------------------------------------------------------- onglet : ses bons
+  async function screenBons() {
+    loading('Je rassemble ses bons…');
+    let fresh;
+    const bons = [];
+    try {
+      fresh = await loadManifest();
+      const days = Object.keys(fresh.days).map(Number).filter(Boolean).sort((a, b) => a - b);
+      for (const d of days) {
+        const bytes = await readEncrypted(AV.paths.day(d), (fresh.days[d] || {}).rev);
+        if (!bytes) continue;
+        for (const it of JSON.parse(AV.td.decode(bytes)).items || []) if (it.type === 'coupon') bons.push({ ...it, day: d });
+      }
+    } catch (e) {
+      console.error('Bons', e);
+      toast(errText(e, 'Impossible de charger ses bons'), true);
+      return screenBoard();
+    }
+    const up = AV.unlockedUpTo(config.year);
+    const used = () => manifest.bonsUtilises || {};
+    const fmt = iso => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+
+    const body = h('div');
+    function row(b) {
+      const u = used()[b.id];
+      const etat = u ? 'utilise' : b.day <= up ? 'dispo' : 'avenir';
+      const btn = etat === 'avenir' ? null : h('button', { class: 'mini' + (u ? '' : ' fort'), type: 'button' }, u ? 'Remettre disponible' : 'Marquer utilisé');
+      if (btn) btn.addEventListener('click', () => toggle(b, !u, btn));
+      return h('div', { class: 'bon-ligne ' + etat },
+        h('span', { class: 'bon-ligne-emoji', 'aria-hidden': 'true' }, b.emoji || '🎁'),
+        h('div', { class: 'bon-ligne-texte' },
+          h('strong', {}, 'Bon pour ' + (b.title || 'une surprise')),
+          h('span', {}, etat === 'avenir' ? `Dans l'écrin du ${AV.dateLabel(b.day, config.year, false)}`
+            : u ? `Trouvé le ${AV.dateLabel(b.day, config.year, false)} · utilisé le ${fmt(u)}`
+              : `Trouvé le ${AV.dateLabel(b.day, config.year, false)}`)),
+        btn);
+    }
+    function draw() {
+      const u = bons.filter(b => used()[b.id]);
+      const dispo = bons.filter(b => !used()[b.id] && b.day <= up);
+      const avenir = bons.filter(b => !used()[b.id] && b.day > up);
+      const section = (titre, list, vide) => h('section', { class: 'carte' }, h('h2', {}, `${titre} (${list.length})`),
+        list.length ? h('div', { class: 'bons-liste' }, list.map(row)) : h('p', { class: 'petit' }, vide));
+      AV.put(body,
+        section('Disponibles', dispo, 'Aucun bon disponible pour l\'instant.'),
+        section('Utilisés', u, 'Elle n\'a encore utilisé aucun bon.'),
+        section('À venir', avenir, 'Aucun autre bon prévu dans les prochains écrins.'));
+    }
+    async function toggle(b, toUsed, btn) {
+      await busy(btn, '…', async progress => {
+        try {
+          const m = await loadManifest();
+          m.bonsUtilises = m.bonsUtilises || {};
+          if (toUsed) m.bonsUtilises[b.id] = new Date().toISOString(); else delete m.bonsUtilises[b.id];
+          m.updatedAt = new Date().toISOString();
+          await gh.commit([{ path: AV.paths.manifest, bytes: await AV.encryptJSON(key, m) }], 'Calendrier de l\'Avent : bons', progress);
+          manifest = m;
+          toast(toUsed ? 'Bon marqué utilisé. Le cachet apparaîtra chez elle d\'ici quelques minutes.' : 'Bon remis disponible.');
+        } catch (e) {
+          console.error('Bon', e);
+          toast(errText(e, 'Le bon n\'a pas été mis à jour'), true);
+        }
+      });
+      draw();
+    }
+    draw();
+    AV.put(app,
+      h('button', { class: 'retour', type: 'button', onclick: screenBoard }, '‹ Les 24 jours'),
+      header('Ses bons', bons.length ? `${bons.length} bon${bons.length > 1 ? 's' : ''} dans le calendrier.` : 'Aucun bon dans le calendrier pour l\'instant.'),
+      h('p', { class: 'alerte' }, 'Quand Lalie touche « Utiliser ce bon », c\'est enregistré sur son téléphone et elle peut te prévenir par SMS. Ton site n\'ayant pas de serveur, marque-le ici : le cachet « Utilisé » s\'affichera aussi chez elle.'),
+      body);
+  }
+
+  // ---------------------------------------------------------------- changer le code secret
+  function codeCard() {
+    const c1 = input({ placeholder: 'Nouveau code (6 chiffres)', inputmode: 'numeric', maxlength: '6', pattern: '[0-9]*' });
+    const c2 = input({ placeholder: 'Le même, une deuxième fois', inputmode: 'numeric', maxlength: '6', pattern: '[0-9]*' });
+    const err = errorBox();
+    const btn = h('button', { class: 'btn-plein', type: 'submit' }, 'Changer le code');
+    const form = h('form', { class: 'carte' },
+      h('h2', {}, 'Changer le code secret'),
+      h('p', { class: 'texte' }, 'Toutes les surprises déjà publiées sont rechiffrées avec le nouveau code, en une seule publication. L\'ancien code ne marchera plus : pense à donner le nouveau à Lalie.'),
+      field('Nouveau code', c1), field('Confirme le nouveau code', c2), btn, err);
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      err.textContent = '';
+      const code = c1.value.trim();
+      if (!/^\d{6}$/.test(code)) { err.textContent = 'Le code doit faire exactement 6 chiffres.'; return; }
+      if (code !== c2.value.trim()) { err.textContent = 'Les deux codes ne sont pas identiques.'; return; }
+      if (!confirm(`Remplacer le code secret par ${code} ? L'ancien ne fonctionnera plus.`)) return;
+      await busy(btn, 'Préparation…', async progress => {
+        try {
+          await changeCode(code, progress);
+          toast(`Code changé ! Le nouveau code (${code}) marchera sur sa page d'ici 2 à 3 minutes.`, true);
+          screenBoard();
+        } catch (ex) {
+          console.error('Changement de code', ex);
+          err.textContent = errText(ex, 'Le code n\'a pas été changé (rien n\'a été modifié)');
+        }
+      });
+    });
+    return form;
+  }
+
+  async function changeCode(code, progress) {
+    // 1. Tout relire et déchiffrer avec l'ancien code
+    const fresh = await loadManifest();
+    const plain = new Map(); // chemin -> octets en clair
+    plain.set(AV.paths.manifest, AV.te.encode(JSON.stringify(fresh)));
+    const days = Object.keys(fresh.days).map(Number).filter(Boolean);
+    let i = 0;
+    for (const d of days) {
+      progress(`Lecture ${++i}/${days.length}…`);
+      const p = AV.paths.day(d);
+      const bytes = await readEncrypted(p, (fresh.days[d] || {}).rev);
+      if (!bytes) continue;
+      plain.set(p, bytes);
+      for (const it of JSON.parse(AV.td.decode(bytes)).items || []) {
+        if (!it.media) continue;
+        const mp = AV.paths.media(it.media);
+        if (plain.has(mp)) continue;
+        const mb = await readEncrypted(mp, 1);
+        if (!mb) throw new Error(`un fichier du ${AV.dateLabel(d, config.year, false)} est introuvable`);
+        plain.set(mp, mb);
+      }
+    }
+    // 2. Nouvelle clé, nouveau sel, nouveau vérificateur
+    progress('Chiffrement…');
+    const kdf = { salt: AV.toB64(crypto.getRandomValues(new Uint8Array(16))), iterations: 310000 };
+    const k2 = await AV.deriveKey(code, kdf);
+    const conf = { ...config, kdf, verifier: AV.toB64(await AV.encryptJSON(k2, { ok: 'avent', at: new Date().toISOString() })) };
+    const files = [{ path: AV.paths.config, bytes: AV.te.encode(JSON.stringify(conf, null, 2)) }];
+    for (const [p, bytes] of plain) files.push({ path: p, bytes: await AV.encrypt(k2, bytes) });
+    // 3. Une seule publication : sa page passe d'un coup de l'ancien au nouveau code
+    await gh.commit(files, 'Calendrier de l\'Avent : nouveau code', progress);
+    config = conf; key = k2; manifest = fresh;
+    store.set('key', await AV.exportKey(k2));
+    mediaCache.clear();
   }
 
   // ---------------------------------------------------------------- écran : un jour

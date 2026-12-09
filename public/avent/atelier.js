@@ -393,7 +393,8 @@
         h('p', { class: 'lien-site' }, siteURL()),
         h('div', { class: 'actions' },
           h('button', { class: 'btn-fil sombre', type: 'button', onclick: () => navigator.clipboard?.writeText(siteURL()).then(() => toast('Lien copié')) }, 'Copier le lien')),
-        h('p', { class: 'petit' }, 'Donne-lui aussi le code secret (à l\'oral, c\'est plus mignon). Les cases s\'ouvrent à minuit, heure de Paris.')));
+        h('p', { class: 'petit' }, 'Donne-lui aussi le code secret (à l\'oral, c\'est plus mignon). Les cases s\'ouvrent à minuit, heure de Paris.'),
+        h('a', { class: 'lien', href: './?apercu&resume', target: '_blank', rel: 'noopener' }, 'Voir l\'aperçu de « Ton Avent en résumé » (le 25)')));
   }
 
   // ---------------------------------------------------------------- écran : réglages
@@ -488,6 +489,7 @@
         await gh.commit([accueilFile(acc)], 'Calendrier de l\'Avent : clés de notification');
         accueil = acc;
         drawCles(priv);
+        drawMoi();
         toast('Clés créées. Enregistre la clé privée dans GitHub.', true);
       } catch (e) { toast(errText(e, 'Création des clés impossible'), true); }
     }
@@ -495,12 +497,13 @@
 
     // 2. Les téléphones
     const tel = h('section', { class: 'carte' });
-    const drawTel = () => {
+    let drawTel = () => {
       const zone = h('textarea', { rows: 3, placeholder: 'Colle ici le SMS « 🔔 Mon code de notifications : … »', spellcheck: 'false' });
       const btn = h('button', { class: 'btn-plein', type: 'button' }, 'Ajouter ce téléphone');
       btn.addEventListener('click', () => ajouter(zone.value, btn));
-      AV.put(tel, h('h2', {}, `2. Son téléphone (${abonnes.length})`),
-        abonnes.length ? h('div', { class: 'bons-liste' }, abonnes.map((a, i) => h('div', { class: 'bon-ligne' },
+      const siens = abonnes.map((a, i) => [a, i]).filter(([a]) => a.role !== 'createur');
+      AV.put(tel, h('h2', {}, `2. Son téléphone (${siens.length})`),
+        siens.length ? h('div', { class: 'bons-liste' }, siens.map(([a, i]) => h('div', { class: 'bon-ligne' },
           h('span', { class: 'bon-ligne-emoji', 'aria-hidden': 'true' }, '📱'),
           h('div', { class: 'bon-ligne-texte' }, h('strong', {}, a.nom || 'Téléphone'), h('span', {}, 'Ajouté le ' + new Date(a.ajoute).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))),
           h('button', { class: 'mini danger', type: 'button', onclick: () => retirer(i) }, 'Retirer')))) : h('p', { class: 'texte' }, 'Sur son iPhone, dans l\'appli de l\'écran d\'accueil, elle touche « Activer » puis « Envoyer le code à Stevan ». Tu reçois un SMS : colle-le ci-dessous.'),
@@ -518,7 +521,7 @@
       await busy(btn, 'Ajout…', async progress => {
         try {
           const list = abonnes.filter(a => a.endpoint !== sub.endpoint);
-          list.push({ nom: 'iPhone de ' + (manifest.herName || 'Lalie'), endpoint: sub.endpoint, keys: sub.keys, ajoute: new Date().toISOString() });
+          list.push({ nom: 'iPhone de ' + (manifest.herName || 'Lalie'), role: 'elle', endpoint: sub.endpoint, keys: sub.keys, ajoute: new Date().toISOString() });
           await sauver(list, 'Calendrier de l\'Avent : téléphone pour les notifications');
           toast('Téléphone ajouté ! Elle recevra la notification de demain matin.', true);
         } catch (e) { toast(errText(e, 'Ajout impossible'), true); }
@@ -532,13 +535,56 @@
     }
     drawTel();
 
+    // 3. Pour toi : rappel si l'écrin du lendemain est vide
+    const moi = h('section', { class: 'carte' });
+    const drawMoi = () => {
+      const miens = abonnes.map((a, i) => [a, i]).filter(([a]) => a.role === 'createur');
+      const iosNav = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
+      const possible = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+      const btn = h('button', { class: 'btn-plein', type: 'button' }, miens.length ? 'Ajouter ce téléphone aussi' : 'Activer sur ce téléphone');
+      btn.addEventListener('click', () => activerMoi(btn));
+      AV.put(moi, h('h2', {}, '3. Rappel pour toi'),
+        h('p', { class: 'texte' }, 'Chaque soir vers 20h, si l\'écrin du lendemain est encore vide, tu reçois une notification sur ton téléphone. Si tout est prêt, rien.'),
+        miens.length ? h('div', { class: 'bons-liste' }, miens.map(([a, i]) => h('div', { class: 'bon-ligne' },
+          h('span', { class: 'bon-ligne-emoji', 'aria-hidden': 'true' }, '🛠️'),
+          h('div', { class: 'bon-ligne-texte' }, h('strong', {}, a.nom || 'Ton téléphone'), h('span', {}, 'Activé le ' + new Date(a.ajoute).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))),
+          h('button', { class: 'mini danger', type: 'button', onclick: () => retirer(i) }, 'Retirer')))) : null,
+        !(accueil && accueil.vapid) ? h('p', { class: 'alerte' }, 'Crée d\'abord les clés (étape 1).')
+          : iosNav ? h('p', { class: 'alerte' }, 'Sur iPhone, ajoute d\'abord l\'atelier à ton écran d\'accueil (Partager → Sur l\'écran d\'accueil), puis ouvre-le depuis l\'icône.')
+            : !possible ? h('p', { class: 'alerte' }, 'Ce navigateur ne gère pas les notifications. Essaie avec Chrome.')
+              : btn);
+    };
+    async function activerMoi(btn) {
+      await busy(btn, 'Activation…', async () => {
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm !== 'granted') { toast('Notifications refusées pour ce site. Autorise-les dans les réglages du navigateur.', true); return; }
+          const reg = await navigator.serviceWorker.register('sw.js');
+          await navigator.serviceWorker.ready;
+          const k = accueil.vapid;
+          const key = AV.fromB64(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4));
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+          const j = sub.toJSON();
+          const list = abonnes.filter(a => a.endpoint !== j.endpoint);
+          list.push({ nom: 'Téléphone de ' + (manifest.fromName || 'Stevan'), role: 'createur', endpoint: j.endpoint, keys: j.keys, ajoute: new Date().toISOString() });
+          await sauver(list, 'Calendrier de l\'Avent : rappel pour le créateur');
+          toast('Rappel activé ! Tu seras prévenu à 20h si l\'écrin du lendemain est vide.', true);
+        } catch (e) { toast(errText(e, 'Activation impossible'), true); }
+      });
+      drawMoi();
+    }
+    drawMoi();
+    const redraw = drawTel;
+    drawTel = () => { redraw(); drawMoi(); };
+
     AV.put(app,
       h('button', { class: 'retour', type: 'button', onclick: screenBoard }, '‹ Les 24 jours'),
       header('Notifications', 'De vraies notifications sur son iPhone, chaque matin vers 10h, avec ton message du jour.'),
-      cles, tel,
+      cles, tel, moi,
       h('section', { class: 'carte' },
-        h('h2', {}, '3. L\'envoi automatique'),
-        h('p', { class: 'texte' }, 'GitHub envoie la notification du jour chaque matin vers 10h, du 1er au 24 décembre (fichier .github/workflows/avent-notifs.yml). Le texte est celui de la « notification de l\'écran verrouillé » de chaque case.'),
+        h('h2', {}, '4. L\'envoi automatique'),
+        h('p', { class: 'texte' }, 'GitHub envoie sa notification du jour chaque matin vers 10h, du 1er au 24 décembre, et ton rappel chaque soir vers 20h (fichier .github/workflows/avent-notifs.yml). Le texte du matin est celui de la « notification de l\'écran verrouillé » de chaque case.'),
         h('p', { class: 'texte' }, 'Pour tester tout de suite : ', h('a', { href: `${repoURL}/actions/workflows/avent-notifs.yml`, target: '_blank', rel: 'noopener' }, 'Actions → Notifications du calendrier'), ' → « Run workflow ».')));
   }
 

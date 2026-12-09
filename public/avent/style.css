@@ -454,3 +454,63 @@ main {
   padding: 6px 12px; font-size: .78rem; cursor: pointer;
 }
 .bloc-push { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--papier); box-shadow: inset 0 0 0 1px rgba(216, 180, 106, .6); }
+
+/* ================================================================ Pastille « à utiliser » */
+.pastille { margin-left: 2px; padding: 2px 8px; border-radius: 999px; background: var(--rubis-clair); color: #fff3f5; font-size: .75rem; font-weight: 500; line-height: 1.3; }
+.pastille[hidden] { display: none; }
+
+/* ================================================================ Mon coffret */
+.coffret-jour { margin-bottom: 26px; }
+.coffret-date { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(156, 122, 58, .3);
+  font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 1.05rem; color: var(--encre-douce); }
+.coffret-num { font-style: normal; font-weight: 500; font-size: 1.9rem; line-height: 1; color: var(--velours); font-variant-numeric: lining-nums; }
+
+/* ================================================================ Ton Avent en résumé */
+.encart-resume { background: radial-gradient(120% 120% at 50% 0%, rgba(178, 49, 73, .45), rgba(15, 51, 40, .6)); }
+.resume {
+  position: fixed; inset: 0; z-index: 70; overflow: hidden; color: var(--ivoire); outline: none;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  padding: calc(56px + env(safe-area-inset-top)) 26px calc(40px + env(safe-area-inset-bottom));
+  transition: background 0.6s ease; -webkit-user-select: none; user-select: none;
+}
+.resume::before { content: ''; position: absolute; inset: 0; background-image: var(--grain); background-size: 140px; opacity: .12; mix-blend-mode: overlay; pointer-events: none; }
+.resume.fond-rubis { background: radial-gradient(110% 80% at 50% 20%, #b8344d 0%, var(--rubis) 45%, #3f0a14 100%); }
+.resume.fond-emeraude { background: radial-gradient(110% 80% at 50% 20%, #2a6f58 0%, var(--velours) 50%, #051510 100%); }
+.resume.fond-nuit { background: radial-gradient(110% 80% at 50% 25%, #163d31 0%, #071a14 60%, #020806 100%); }
+.resume.fond-ivoire { background: radial-gradient(110% 80% at 50% 20%, #fffaf0 0%, var(--ivoire) 55%, #e6d8bb 100%); color: var(--encre); }
+.resume.fond-final { background: radial-gradient(120% 90% at 50% 30%, #1f5a47 0%, #0b2a20 45%, #3a0a13 100%); }
+.resume-barres { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; right: 62px; display: flex; gap: 4px; }
+.resume-barres span { flex: 1; height: 3px; border-radius: 2px; background: rgba(246, 239, 225, .28); overflow: hidden; }
+.fond-ivoire .resume-barres span { background: rgba(28, 23, 20, .18); }
+.resume-barres i { display: block; height: 100%; width: 0; background: var(--or-clair); }
+.fond-ivoire .resume-barres i { background: var(--or-sombre); }
+.resume-barres .vu i { width: 100%; }
+.resume-barres .actif i { animation: barre-resume linear forwards; }
+@keyframes barre-resume { to { width: 100%; } }
+.resume-fermer { position: absolute; top: calc(4px + env(safe-area-inset-top)); right: 10px; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 2rem; line-height: 1; cursor: pointer; opacity: .85; }
+.resume-scene { position: relative; width: 100%; max-width: 440px; }
+.resume-attente { font-family: var(--serif); font-style: italic; opacity: .8; }
+.resume-slide.entre > * { animation: monte .7s cubic-bezier(.2, .8, .2, 1) both; }
+.resume-slide.entre > *:nth-child(2) { animation-delay: .12s; }
+.resume-slide.entre > *:nth-child(3) { animation-delay: .24s; }
+.resume-slide.entre > *:nth-child(4) { animation-delay: .36s; }
+.resume-slide.entre > *:nth-child(5) { animation-delay: .5s; }
+@keyframes monte { from { opacity: 0; transform: translateY(22px); } }
+.resume-mono { font-family: var(--script); font-size: 7rem; line-height: 1; margin-bottom: 10px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35)); }
+.resume-sur { font-family: var(--serif); font-style: italic; font-size: 1.25rem; margin: 0 0 8px; opacity: .9; }
+.resume-titre { font-family: var(--serif); font-weight: 500; font-size: clamp(2.2rem, 10vw, 2.9rem); line-height: 1.05; margin: 0; text-wrap: balance; }
+.resume-gros { font-family: var(--serif); font-weight: 500; font-size: clamp(7rem, 42vw, 10rem); line-height: .9; font-variant-numeric: lining-nums tabular-nums; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .35)); }
+.resume-gros.sombre { color: var(--velours); filter: none; }
+.resume-label { font-family: var(--serif); font-size: 1.6rem; margin: 6px 0 14px; }
+.resume-sous { font-size: 1.08rem; line-height: 1.5; margin: 0 auto; max-width: 28ch; opacity: .9; }
+.resume-citation { font-family: var(--serif); font-style: italic; font-size: 1.2rem; line-height: 1.5; margin: 6px auto 0; max-width: 26ch; color: var(--encre-douce); }
+.resume-emoji { font-size: 8rem; line-height: 1.1; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .35)); }
+.resume-photos { position: relative; height: 210px; margin-top: 8px; }
+.resume-polaroid { position: absolute; left: 50%; top: 10px; width: 140px; padding: 8px 8px 26px; background: #fff; box-shadow: 0 10px 24px rgba(0, 0, 0, .4); }
+.resume-polaroid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #e9e1d2; }
+.resume-polaroid.p0 { transform: translateX(-50%) rotate(-3deg); z-index: 3; }
+.resume-polaroid.p1 { transform: translateX(-112%) rotate(-12deg) translateY(16px); z-index: 2; }
+.resume-polaroid.p2 { transform: translateX(12%) rotate(10deg) translateY(16px); z-index: 1; }
+.resume-nom { font-family: var(--script); font-weight: 400; font-size: clamp(4.5rem, 24vw, 6.4rem); line-height: 1.05; margin: 0 0 12px; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .45)); }
+.resume-signature { font-family: var(--serif); font-style: italic; font-size: 1.15rem; margin: 14px 0 0; color: var(--or-clair); }
+.resume-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 28px; }

@@ -172,6 +172,7 @@ const Son = (() => {
     lock: '<svg class="vl-cadenas" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="3" fill="currentColor"/></svg>',
     bell: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     ticket: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 7v10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/></svg>',
+    coffret: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     sonOn: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     sonOff: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     share: '<svg class="ico-partage" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
@@ -184,6 +185,7 @@ const Son = (() => {
   const opened = new Set(store.get('ouvertes', []));
   let statusEl = null;
   let countdownTimer = null;
+  let bonsBtn = null;
   const isStandalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   // Les bons des écrins déjà ouverts avant cette version ne sont pas à gratter
   if (!store.get('gratteBase')) store.set('gratteBase', [...opened]);
@@ -215,6 +217,8 @@ const Son = (() => {
       return renderMessage('Le calendrier ne se charge pas', 'Recharge la page dans un instant.');
     }
     renderCalendar(true);
+    majBadge();
+    if (apresNoel() && (preview || !store.get('resumeVu'))) setTimeout(openResume, 900);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* pas de notifications */ });
     if (!Son.muet()) {
       Son.musique();
@@ -228,6 +232,12 @@ const Son = (() => {
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
       if (!preview && hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) location.reload();
     });
+  }
+
+  function apresNoel() {
+    const t = AV.parisToday();
+    if (preview) return params.has('resume');
+    return t.y > year || (t.y === year && t.m === 12 && t.d >= 25);
   }
 
   function computeUnlocked() {
@@ -374,6 +384,7 @@ const Son = (() => {
   // ---------------------------------------------------------------- le calendrier
   function statusText() {
     if (unlocked === 0) return 'Rendez-vous le 1er décembre pour ouvrir le premier écrin.';
+    if (apresNoel() && !preview) return 'Joyeux Noël ❤️ Ton coffret reste ouvert pour toujours.';
     if (unlocked >= 24) return opened.has(24) ? 'Joyeux Noël ❤️' : 'C\'est le grand jour : le grand écrin t\'attend.';
     if (!opened.has(unlocked)) return `L'écrin du ${AV.dateLabel(unlocked, year, false)} t'attend.`;
     const reste = 24 - unlocked;
@@ -405,11 +416,30 @@ const Son = (() => {
         statusEl,
         compteARebours()),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn-filet', type: 'button', onclick: openCoupons }, svg(ICO.ticket), 'Mes bons'),
+        (bonsBtn = h('button', { class: 'btn-filet', type: 'button', onclick: openCoupons }, svg(ICO.ticket), 'Mes bons', h('span', { class: 'pastille', hidden: true }))),
+        h('button', { class: 'btn-filet', type: 'button', onclick: openCoffret }, svg(ICO.coffret), 'Mon coffret'),
         unlocked < 24 || preview ? h('button', { class: 'btn-filet', type: 'button', onclick: openReminderSheet }, svg(ICO.bell), 'Rappel de 10h') : null),
-      encart(),
+      apresNoel() ? h('section', { class: 'encart encart-resume' },
+        h('h2', {}, 'Ton Avent en résumé'),
+        h('p', {}, 'Vingt-quatre écrins plus tard, voici ton mois de décembre.'),
+        h('div', { class: 'rangee' }, h('button', { class: 'btn-or', type: 'button', onclick: openResume }, 'Le revoir'))) : encart(),
       h('div', { class: 'plateau' }, grid),
       manifest.fromName ? h('p', { class: 'pied' }, `Créé pour toi par ${manifest.fromName} `, h('span', { class: 'coeur' }, svg(icons.heart))) : null));
+  }
+
+  // Pastille « 2 à utiliser » sur « Mes bons »
+  async function majBadge() {
+    if (!bonsBtn) return;
+    let n = 0;
+    const used = store.get('bons', {}), usedM = manifest.bonsUtilises || {};
+    for (const d of Object.keys(manifest.days).map(Number).filter(x => x <= unlocked && opened.has(x))) {
+      try { for (const it of ((await getDay(d)) || {}).items || []) if (it.type === 'coupon' && !used[it.id] && !usedM[it.id]) n++; } catch { /* hors ligne */ }
+    }
+    const p = bonsBtn.querySelector('.pastille');
+    if (!p) return;
+    p.hidden = !n;
+    p.textContent = n ? `${n} à utiliser` : '';
+    bonsBtn.setAttribute('aria-label', n ? `Mes bons, ${n} à utiliser` : 'Mes bons');
   }
 
   function compteARebours() {
@@ -536,6 +566,7 @@ const Son = (() => {
       return;
     }
     AV.put(list, data.items.map(it => renderItem(it, d)), reactions(d));
+    majBadge();
   }
 
   function reactions(d) {
@@ -690,6 +721,7 @@ const Son = (() => {
                 const all = store.get('bons', {}); all[it.id] = new Date().toISOString(); store.set('bons', all);
                 Son.deverrouille();
                 draw(true);
+                majBadge();
               },
             }, 'Oui, je l\'utilise'),
             h('button', { class: 'bon-annuler', type: 'button', onclick: () => draw(false) }, 'Annuler'));
@@ -757,6 +789,122 @@ const Son = (() => {
     const up = () => { last = null; if (ctx && !done && cleared() > .5) finish(); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     requestAnimationFrame(setup);
+  }
+
+  // ---------------------------------------------------------------- mon coffret (souvenirs)
+  function openCoffret() {
+    const { body, sheet } = openSheet();
+    AV.add(body, h('div', { class: 'feuille-tete' }, h('span', { class: 'ornement', 'aria-hidden': 'true' }, '✦ ✦ ✦'), h('h2', {}, 'Mon coffret'), h('p', { class: 'date' }, 'Tous les mots, photos et vocaux de tes écrins')));
+    const days = Object.keys(manifest.days).map(Number).filter(d => d <= unlocked && opened.has(d)).sort((a, b) => a - b);
+    const videMsg = () => AV.add(body, h('p', { class: 'attente' }, 'Ton coffret se remplira au fil des écrins.'));
+    if (!days.length) { videMsg(); return; }
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); remplir(e.target); }
+    }, { root: sheet, rootMargin: '400px 0px' }) : null;
+    let vides = 0;
+    async function remplir(sec) {
+      const d = +sec.dataset.jour;
+      const zone = sec.querySelector('.coffret-items');
+      try {
+        const items = (((await getDay(d)) || {}).items || []).filter(it => it.type === 'note' || it.type === 'voice' || it.type === 'photo');
+        if (!items.length) { sec.remove(); if (++vides === days.length) videMsg(); return; }
+        AV.put(zone, items.map(it => renderItem(it, d)));
+      } catch { AV.put(zone, h('p', { class: 'attente' }, 'Indisponible pour l\'instant.')); }
+    }
+    for (const d of days) {
+      const sec = h('section', { class: 'coffret-jour', 'data-jour': d },
+        h('h3', { class: 'coffret-date' }, h('span', { class: 'coffret-num' }, String(d)), AV.cap(AV.dateLabel(d, year, true))),
+        h('div', { class: 'coffret-items contenus' }, h('p', { class: 'attente' }, '…')));
+      AV.add(body, sec);
+      if (io) io.observe(sec); else remplir(sec);
+    }
+  }
+
+  // ---------------------------------------------------------------- ton Avent en résumé (à partir du 25)
+  async function openResume() {
+    store.set('resumeVu', true);
+    clearInterval(countdownTimer);
+    const ov = h('div', { class: 'resume fond-rubis', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ton Avent en résumé', tabindex: '-1' });
+    const barres = h('div', { class: 'resume-barres', 'aria-hidden': 'true' });
+    const scene = h('div', { class: 'resume-scene' }, h('p', { class: 'resume-attente' }, 'Je prépare ton résumé…'));
+    const fermer = h('button', { class: 'resume-fermer', type: 'button', 'aria-label': 'Fermer' }, '×');
+    AV.add(ov, barres, scene, fermer);
+    AV.add(document.body, ov);
+    document.body.classList.add('fige');
+    ov.focus();
+
+    // les chiffres de son mois de décembre
+    let vocaux = 0, secondes = 0, mots = 0, bons = 0, bonsUtil = 0, premierMot = '';
+    const photos = [];
+    const used = store.get('bons', {}), usedM = manifest.bonsUtilises || {};
+    for (const d of Object.keys(manifest.days).map(Number).filter(x => x >= 1 && x <= 24).sort((a, b) => a - b)) {
+      try {
+        for (const it of ((await getDay(d)) || {}).items || []) {
+          if (it.type === 'voice') { vocaux++; secondes += it.duration || 0; }
+          else if (it.type === 'note') { mots++; if (!premierMot && it.text) premierMot = it.text.split(/\n/).find(l => l.trim()) || ''; }
+          else if (it.type === 'photo') photos.push(it);
+          else if (it.type === 'coupon') { bons++; if (used[it.id] || usedM[it.id]) bonsUtil++; }
+        }
+      } catch { /* jour indisponible */ }
+    }
+    const ouverts = [...opened].filter(d => d >= 1 && d <= 24).length;
+    const reac = Object.values(store.get('reactions', {}));
+    const freq = {};
+    reac.forEach(e => { freq[e] = (freq[e] || 0) + 1; });
+    const top = Object.entries(freq).sort((a, b) => b[1] - a[1])[0];
+    const name = (manifest.herName || '').trim();
+    const court = t => (t.length > 90 ? t.slice(0, 88).trimEnd() + '…' : t);
+    const minutes = Math.round(secondes / 60);
+    const tous = ouverts >= 24 || !ouverts;
+
+    const gros = (n, cls = '') => h('div', { class: 'resume-gros ' + (cls || 'metal'), 'data-n': n }, '0');
+    const slides = [
+      { fond: 'rubis', el: () => [h('div', { class: 'resume-mono metal' }, (accueil.monogramme || name.charAt(0) || '✦')), h('p', { class: 'resume-sur' }, 'Ton Avent ' + year), h('h2', { class: 'resume-titre' }, 'Décembre, écrin par écrin')] },
+      { fond: 'emeraude', el: () => [gros(tous ? 24 : ouverts), h('p', { class: 'resume-label' }, tous ? 'écrins ouverts' : (ouverts > 1 ? 'écrins ouverts sur 24' : 'écrin ouvert sur 24')), h('p', { class: 'resume-sous' }, tous ? 'Pas un seul jour sans surprise.' : 'Les autres t\'attendent encore dans le calendrier.')] },
+      vocaux && { fond: 'nuit', el: () => [gros(vocaux), h('p', { class: 'resume-label' }, vocaux > 1 ? 'notes vocales' : 'note vocale'), h('p', { class: 'resume-sous' }, minutes >= 1 ? `${minutes} minute${minutes > 1 ? 's' : ''} de ma voix, rien que pour toi.` : `${Math.round(secondes)} secondes de ma voix, rien que pour toi.`)] },
+      mots && { fond: 'ivoire', el: () => [gros(mots, 'sombre'), h('p', { class: 'resume-label' }, mots > 1 ? 'petits mots' : 'petit mot'), premierMot ? h('p', { class: 'resume-citation' }, 'Le premier disait : « ' + court(premierMot) + ' »') : null] },
+      photos.length && { fond: 'emeraude', el: () => [gros(photos.length), h('p', { class: 'resume-label' }, photos.length > 1 ? 'photos de nous' : 'photo de nous'), h('div', { class: 'resume-photos' }, photos.slice(0, 3).map((it, k) => { const img = h('img', { alt: '' }); getMedia(it).then(u => { img.src = u; }).catch(() => {}); return h('div', { class: 'resume-polaroid p' + k }, img); }))] },
+      bons && { fond: 'rubis', el: () => [gros(bonsUtil), h('p', { class: 'resume-label' }, `bon${bonsUtil > 1 ? 's' : ''} utilisé${bonsUtil > 1 ? 's' : ''} sur ${bons}`), h('p', { class: 'resume-sous' }, bonsUtil >= bons ? 'Tous utilisés. Respect.' : `Il t'en reste ${bons - bonsUtil} : ils n'expirent jamais 😉`)] },
+      top && { fond: 'nuit', el: () => [h('div', { class: 'resume-emoji' }, top[0]), h('p', { class: 'resume-label' }, 'ta réaction préférée'), h('p', { class: 'resume-sous' }, `${top[1]} fois sur ${reac.length} réaction${reac.length > 1 ? 's' : ''}.`)] },
+      { fond: 'final', fin: true, el: () => [h('p', { class: 'resume-sur' }, 'Joyeux Noël'), h('h2', { class: 'resume-nom metal' }, name || 'toi'), h('p', { class: 'resume-sous' }, 'Merci d\'avoir ouvert chaque écrin. Ce n\'est que le début.'), manifest.fromName ? h('p', { class: 'resume-signature' }, manifest.fromName + ' ❤️') : null,
+        h('div', { class: 'resume-actions' },
+          h('button', { class: 'btn-or', type: 'button', onclick: e => { e.stopPropagation(); aller(0); } }, 'Revoir'),
+          h('button', { class: 'btn-filet', type: 'button', onclick: e => { e.stopPropagation(); fin(); openCoffret(); } }, 'Mon coffret'),
+          h('button', { class: 'btn-filet', type: 'button', onclick: e => { e.stopPropagation(); fin(); } }, 'Fermer'))] },
+    ].filter(Boolean);
+
+    AV.put(barres, slides.map(() => h('span', {}, h('i'))));
+    let i = 0, timer = null;
+    const DUREE = 5200;
+    function compter(el) {
+      const n = +el.dataset.n, t0 = performance.now();
+      if (reduceMotion || !n) { el.textContent = n; return; }
+      (function step(t) { const k = Math.min(1, (t - t0) / 1100); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1 && ov.isConnected) requestAnimationFrame(step); })(t0);
+    }
+    function aller(k) {
+      i = Math.max(0, Math.min(slides.length - 1, k));
+      const sl = slides[i];
+      ov.className = 'resume fond-' + sl.fond;
+      const box = h('div', { class: 'resume-slide' + (reduceMotion ? '' : ' entre') }, sl.el());
+      AV.put(scene, box);
+      box.querySelectorAll('[data-n]').forEach(compter);
+      [...barres.children].forEach((b, j) => { b.className = j < i ? 'vu' : j === i ? 'actif' : ''; b.firstChild.style.animationDuration = DUREE + 'ms'; });
+      clearTimeout(timer);
+      if (sl.fin) { Son.grandCarillon(); if (!reduceMotion) setTimeout(poussiereDor, 300); }
+      else timer = setTimeout(() => aller(i + 1), DUREE);
+      if (i === 0) Son.carillon();
+    }
+    function fin() { clearTimeout(timer); ov.remove(); if (!document.querySelector('.voile')) document.body.classList.remove('fige'); renderCalendar(false); majBadge(); }
+    ov.addEventListener('click', e => {
+      if (e.target === fermer) return fin();
+      if (e.target.closest('.resume-actions')) return;
+      aller(e.clientX / innerWidth < .3 ? i - 1 : i + 1);
+    });
+    document.addEventListener('keydown', function k(e) {
+      if (!ov.isConnected) { document.removeEventListener('keydown', k); return; }
+      if (e.key === 'Escape') fin(); else if (e.key === 'ArrowRight') aller(i + 1); else if (e.key === 'ArrowLeft') aller(i - 1);
+    });
+    aller(0);
   }
 
   // ---------------------------------------------------------------- mes bons

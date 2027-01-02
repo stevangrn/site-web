@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { buildCloudinarySrcSet, buildPhotoAlt, LIGHTBOX_DEFAULT_WIDTH, optimizeCloudinaryUrl } from '../lib/seo';
 import type { Photo } from '../lib/types';
 
@@ -8,6 +7,8 @@ interface LightboxProps {
   photos: Photo[];
   onClose: () => void;
   onNavigate: (photo: Photo) => void;
+  // Nom de la catégorie affichée (ex : « Sports »), en haut de la visionneuse
+  categoryName?: string;
 }
 
 // Sélecteur standard des éléments focusables, pour le piège de focus.
@@ -22,7 +23,7 @@ const LIGHTBOX_WIDTHS = [640, 1024, 1600, 2000];
 // comme un balayage (swipe) plutôt qu'un simple tapotement imprécis.
 const SWIPE_THRESHOLD = 50;
 
-export function Lightbox({ photo, photos, onClose, onNavigate }: LightboxProps) {
+export function Lightbox({ photo, photos, onClose, onNavigate, categoryName }: LightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -147,11 +148,10 @@ export function Lightbox({ photo, photos, onClose, onNavigate }: LightboxProps) 
 
   if (!photo) return null;
 
-  // "on-dark" : la visionneuse reste sombre en mode clair, on y garde donc
-  // l'orange et les gris prévus pour un fond sombre (voir index.css).
+  // "on-dark" : la visionneuse reste sombre en thème clair (voir index.css).
   return (
     <div
-      className="on-dark fixed inset-0 z-50 bg-neutral-950/95 flex items-center justify-center p-4"
+      className="on-dark fixed inset-0 z-[60] flex flex-col bg-bg text-fg"
       onClick={onClose}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -163,45 +163,49 @@ export function Lightbox({ photo, photos, onClose, onNavigate }: LightboxProps) 
         aria-labelledby="lightbox-title"
         className="contents"
       >
-        <button
-          ref={closeButtonRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Fermer l'aperçu de la photo"
-          className="absolute top-6 right-6 text-white hover:text-amber-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-full p-1 z-10"
-        >
-          <X className="w-8 h-8" />
-        </button>
-
-        {hasPrev && (
+        {/* Barre du haut : catégorie, position, fermeture */}
+        <div className="flex h-16 shrink-0 items-center gap-6 border-b border-rule px-5 md:px-10" onClick={(e) => e.stopPropagation()}>
+          <p className="eyebrow text-fg">
+            {categoryName || photo.categories?.name || 'Photographie'}
+            {currentIndex >= 0 && photos.length > 1 && (
+              <>
+                {' — '}
+                <span className="text-ink">{String(currentIndex + 1).padStart(2, '0')}</span> / {photos.length}
+              </>
+            )}
+          </p>
           <button
+            ref={closeButtonRef}
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              goToPrev();
-            }}
-            aria-label="Photo précédente"
-            className="absolute left-2 md:left-6 top-1/2 -translate-y-1/2 text-white hover:text-amber-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-full p-2 z-10"
+            onClick={onClose}
+            aria-label="Fermer l'aperçu de la photo"
+            className="eyebrow ml-auto flex h-11 items-center gap-2.5 border border-rule px-4 text-fg transition-colors hover:bg-fg hover:text-bg"
           >
-            <ChevronLeft className="w-8 h-8 md:w-10 md:h-10" />
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M1 1l10 10M11 1L1 11" />
+            </svg>
+            Fermer
           </button>
-        )}
+        </div>
 
-        {hasNext && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              goToNext();
-            }}
-            aria-label="Photo suivante"
-            className="absolute right-2 md:right-6 top-1/2 -translate-y-1/2 text-white hover:text-amber-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-full p-2 z-10"
-          >
-            <ChevronRight className="w-8 h-8 md:w-10 md:h-10" />
-          </button>
-        )}
+        {/* Photo, avec les flèches de part et d'autre */}
+        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 py-4 md:px-24">
+          {hasPrev && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goToPrev();
+              }}
+              aria-label="Photo précédente"
+              className="absolute left-2 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center border border-rule bg-bg text-fg transition-colors hover:bg-fg hover:text-bg md:left-6 md:h-14 md:w-14"
+            >
+              <svg width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M18 6H2M7 1L2 6l5 5" />
+              </svg>
+            </button>
+          )}
 
-        <div className="max-w-5xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
           <img
             src={optimizeCloudinaryUrl(photo.image_url, LIGHTBOX_DEFAULT_WIDTH)}
             srcSet={buildCloudinarySrcSet(photo.image_url, LIGHTBOX_WIDTHS)}
@@ -209,24 +213,45 @@ export function Lightbox({ photo, photos, onClose, onNavigate }: LightboxProps) 
             alt={buildPhotoAlt(photo)}
             draggable={false}
             decoding="async"
-            className="max-w-full max-h-[85vh] object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-full max-w-full object-contain"
           />
-          <div className="text-center mt-4">
-            <p className="text-amber-500 text-sm tracking-widest uppercase mb-1">
-              {photo.categories?.name || 'Photographie'}
-            </p>
-            <h3 id="lightbox-title" className="text-xl font-light text-white">
+
+          {hasNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goToNext();
+              }}
+              aria-label="Photo suivante"
+              className="absolute right-2 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center border border-rule bg-bg text-fg transition-colors hover:bg-fg hover:text-bg md:right-6 md:h-14 md:w-14"
+            >
+              <svg width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M0 6h16M11 1l5 5-5 5" />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        {/* Légende : titre, description, raccourcis clavier */}
+        <div
+          className="flex shrink-0 items-center gap-10 border-t border-rule px-5 py-4 md:px-10 md:py-5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="min-w-0 flex-1">
+            <h3 id="lightbox-title" className="display text-2xl leading-tight md:text-[34px]">
               {photo.title}
             </h3>
             {photo.description && (
-              <p className="text-neutral-400 text-sm mt-2">{photo.description}</p>
-            )}
-            {currentIndex >= 0 && photos.length > 1 && (
-              <p className="text-neutral-500 text-xs mt-3">
-                {currentIndex + 1} / {photos.length}
-              </p>
+              <p className="mt-1.5 max-w-[860px] text-sm leading-relaxed text-mut">{photo.description}</p>
             )}
           </div>
+          <p className="eyebrow hidden shrink-0 text-right leading-loose lg:block" aria-hidden="true">
+            <span className="border border-rule px-1.5 py-0.5">←</span> <span className="border border-rule px-1.5 py-0.5">→</span> naviguer
+            <br />
+            <span className="border border-rule px-1.5 py-0.5">Échap</span> fermer
+          </p>
         </div>
       </div>
     </div>

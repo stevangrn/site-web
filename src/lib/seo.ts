@@ -437,6 +437,11 @@ export function buildCloudinarySrcSet(
 // demander exactement les mêmes fichiers pour que le préchargement serve.
 export const HERO_WIDTHS = [768, 1280, 1920, 2560];
 export const HERO_DEFAULT_WIDTH = 1920;
+// Place occupée par la photo d'accueil : toute la largeur sur téléphone et
+// tablette, un peu plus de la moitié de l'écran sur ordinateur (elle est à
+// droite du titre). Même valeur pour l'image et pour son préchargement
+// (src/entry-server.tsx), sinon le navigateur la téléchargerait deux fois.
+export const HERO_SIZES = '(min-width: 1024px) 56vw, 100vw';
 
 // Largeur de la photo ouverte en grand dans la visionneuse. C'est aussi
 // l'adresse déclarée à Google Images dans le sitemap (src/entry-server.tsx).

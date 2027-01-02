@@ -4,15 +4,25 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        // 'Inter Variable' = la police hébergée avec le site (voir src/main.tsx)
-        sans: ['"Inter Variable"', 'Inter', 'system-ui', 'sans-serif'],
+        // Polices hébergées avec le site (voir src/main.tsx) :
+        // Geist pour le texte, Instrument Serif pour les grands titres,
+        // JetBrains Mono pour les petits libellés et les numéros.
+        sans: ['"Geist Variable"', 'Geist', 'system-ui', 'sans-serif'],
+        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {
-        amber: {
-          400: '#fbbf24',
-          500: '#f59e0b',
-          600: '#d97706',
-        },
+        // Couleurs du thème, définies dans src/index.css (elles changent
+        // toutes seules entre thème clair et thème sombre)
+        bg: 'var(--bg)',
+        fg: 'var(--fg)',
+        mut: 'var(--mut)',
+        rule: 'var(--rule)',
+        acc: 'var(--acc)',
+        ink: 'var(--ink)',
+      },
+      maxWidth: {
+        page: '1440px',
       },
     },
   },

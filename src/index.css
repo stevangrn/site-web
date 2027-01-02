@@ -2,39 +2,86 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ----------------------------------------------------------------------------
+   Polices, hébergées avec le site (dossier src/assets/fonts)
+   ----------------------------------------------------------------------------
+   Pas de Google Fonts : aucune requête vers Google, donc pas d'adresse IP
+   transmise, et un affichage plus rapide. Seuls les caractères latins sont
+   inclus (toutes les lettres du français, accents, « », œ, €...), ce qui garde
+   les fichiers légers. "swap" : le texte s'affiche tout de suite avec une
+   police de secours, puis prend la bonne police dès qu'elle est arrivée.
+   Licence : SIL Open Font License (voir src/assets/fonts/OFL.txt).
+   ------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Geist Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/geist-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('./assets/fonts/instrument-serif-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url('./assets/fonts/instrument-serif-latin-400-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('./assets/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+}
+
+/* ----------------------------------------------------------------------------
+   Couleurs du site (direction « éditorial ») : 3 couleurs seulement
+   ----------------------------------------------------------------------------
+   - charbon #121212 (fond en thème sombre, texte en thème clair)
+   - crème   #F4F1EA (texte en thème sombre, fond en thème clair)
+   - ambre   #F2A93B (l'unique couleur d'accent : boutons, numéros, lien actif)
+   En thème clair, les TEXTES en couleur passent en ambre foncé (#9A5B00) pour
+   rester lisibles (contraste supérieur à 4,5:1 sur le fond crème). Les boutons
+   ambre pleins restent en ambre vif, avec un texte charbon.
+   Le thème est porté par l'attribut data-theme de <html>, posé avant le
+   premier affichage par le script de index.html.
+   ------------------------------------------------------------------------- */
 :root {
-  --bg-primary: #0a0a0a;
-  --bg-secondary: #111111;
-  --bg-tertiary: #171717;
-  --surface: rgba(255, 255, 255, 0.06);
-  --surface-strong: rgba(255, 255, 255, 0.12);
-  --text-primary: #f5f5f5;
-  --text-secondary: #d4d4d4;
-  --text-muted: #a3a3a3;
-  --border-color: rgba(255, 255, 255, 0.12);
-  /* Champs du formulaire de contact */
-  --field-bg: rgba(255, 255, 255, 0.12);
-  --field-border: rgba(255, 255, 255, 0.12);
-  --field-placeholder: #737373;
-  --field-option-bg: #262626;
+  --bg: #121212;
+  --fg: #f4f1ea;
+  --mut: rgba(244, 241, 234, 0.66);
+  --rule: rgba(244, 241, 234, 0.18);
+  --acc: #f2a93b;
+  --ink: #f2a93b;
+  --field-option-bg: #1e1e1e;
+
+  /* Anciens noms, gardés pour les pages qui les utilisent encore */
+  --bg-primary: var(--bg);
+  --bg-secondary: var(--bg);
+  --text-primary: var(--fg);
+  --text-secondary: var(--mut);
+  --text-muted: var(--mut);
+  --border-color: var(--rule);
+  --surface: transparent;
 }
 
 [data-theme='light'] {
-  --field-bg: #ffffff;
-  --field-border: #d4d4d4;
-  --field-placeholder: #9ca3af;
+  --bg: #f4f1ea;
+  --fg: #121212;
+  --mut: rgba(18, 18, 18, 0.7);
+  --rule: rgba(18, 18, 18, 0.2);
+  --ink: #9a5b00;
   --field-option-bg: #ffffff;
-  --bg-primary: #f8fafc;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #f1f5f9;
-  --surface: rgba(15, 23, 42, 0.05);
-  --surface-strong: rgba(15, 23, 42, 0.09);
-  --text-primary: #111827;
-  --text-secondary: #374151;
-  /* #4b5563 au lieu de #6b7280 : contraste ≥ 4,5:1 sur les fonds clairs
-     et sur les cartes grisées (libellés du formulaire, compteurs...). */
-  --text-muted: #4b5563;
-  --border-color: rgba(15, 23, 42, 0.12);
 }
 
 @layer base {
@@ -44,8 +91,8 @@
   }
 
   body {
-    background-color: var(--bg-primary);
-    color: var(--text-primary);
+    background-color: var(--bg);
+    color: var(--fg);
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -57,8 +104,8 @@
   }
 
   ::selection {
-    background-color: rgba(245, 158, 11, 0.3);
-    color: var(--text-primary);
+    background-color: var(--acc);
+    color: #121212;
   }
 
   /* Protection anti-copie des images : empêche le glisser-déposer,
@@ -75,47 +122,141 @@
     user-select: none;
     pointer-events: auto;
   }
+
+  /* Contour de focus visible au clavier, dans la couleur d'accent */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Petits libellés en police à chasse fixe : sur-titres, numéros, légendes */
+  .eyebrow {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mut);
+  }
+
+  /* Grands titres en Instrument Serif */
+  .display {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  /* Lien souligné qui se trace de gauche à droite au survol */
+  .link-u {
+    background: linear-gradient(var(--ink), var(--ink)) 0 100% / 0 1px no-repeat;
+    transition: background-size 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.3s;
+  }
+  .link-u:hover,
+  .link-u:focus-visible {
+    background-size: 100% 1px;
+    color: var(--fg);
+  }
+
+  /* Photo dans un cadre fixe : léger zoom au survol, sans déborder */
+  .zoom {
+    overflow: hidden;
+  }
+  .zoom img {
+    transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .zoom:hover img,
+  .zoom:focus-visible img {
+    transform: scale(1.04);
+  }
+
+  /* Bouton principal : ambre plein, texte charbon ; inversion au survol */
+  .btn-acc {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-height: 56px;
+    padding: 0 28px;
+    background-color: var(--acc);
+    color: #121212;
+    font-size: 15px;
+    font-weight: 600;
+    transition: background-color 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.3s;
+  }
+  .btn-acc:hover,
+  .btn-acc:focus-visible {
+    background-color: var(--fg);
+    color: var(--bg);
+  }
+  .btn-acc:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  /* Bouton secondaire : filet fin, inversion au survol */
+  .btn-line {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 0 28px;
+    border: 1px solid var(--fg);
+    color: var(--fg);
+    font-size: 15px;
+    font-weight: 500;
+    transition: background-color 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.3s;
+  }
+  .btn-line:hover,
+  .btn-line:focus-visible {
+    background-color: var(--fg);
+    color: var(--bg);
+  }
+
+  /* Ligne de liste qui passe en ambre au survol (catégories, services) */
+  .row-acc {
+    transition: background-color 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.35s;
+  }
+  .row-acc:hover,
+  .row-acc:focus-visible,
+  .row-acc[data-active='true'] {
+    background-color: var(--acc);
+    color: #121212;
+  }
+  .row-acc:hover .eyebrow,
+  .row-acc:focus-visible .eyebrow,
+  .row-acc[data-active='true'] .eyebrow {
+    color: #121212;
+  }
+
+  /* Champs du formulaire : simple filet sous le champ */
+  .field {
+    width: 100%;
+    min-height: 48px;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 0;
+    background: transparent;
+    color: var(--fg);
+    font-size: 17px;
+    padding: 8px 0;
+    transition: border-color 0.3s;
+  }
+  .field::placeholder {
+    color: var(--mut);
+    opacity: 0.7;
+  }
+  .field:focus {
+    outline: none;
+    border-bottom-color: var(--ink);
+  }
 }
 
 @layer utilities {
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes fade-in-up {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .animate-fade-in {
-    animation: fade-in 0.8s ease-out forwards;
-  }
-
-  .animate-fade-in-up {
-    animation: fade-in-up 0.8s ease-out forwards;
-  }
-
   .touch-manipulation {
     touch-action: manipulation;
-  }
-
-  .animation-delay-200 {
-    animation-delay: 200ms;
-  }
-
-  .animation-delay-400 {
-    animation-delay: 400ms;
   }
 }
 
@@ -132,119 +273,30 @@
   }
 }
 
-@layer components {
-  .bg-neutral-950 {
-    background-color: var(--bg-primary) !important;
-  }
-
-  .bg-neutral-900 {
-    background-color: var(--bg-secondary) !important;
-  }
-
-  .bg-neutral-800 {
-    background-color: var(--bg-tertiary) !important;
-  }
-
-  .bg-neutral-800\/30 {
-    background-color: var(--surface) !important;
-  }
-
-  .bg-neutral-800\/20 {
-    background-color: var(--surface) !important;
-  }
-
-  .bg-neutral-800\/50 {
-    background-color: var(--surface-strong) !important;
-  }
-
-  .text-white {    color: #ffffff !important;
-  }
-
-  .text-theme-primary {    color: var(--text-primary) !important;
-  }
-
-  .text-neutral-300 {
-    color: var(--text-secondary) !important;
-  }
-
-  .text-neutral-400 {
-    color: var(--text-muted) !important;
-  }
-
-  .text-neutral-500 {
-    color: var(--text-muted) !important;
-  }
-
-  .text-neutral-600 {
-    color: var(--text-muted) !important;
-  }
-
-  .border-neutral-800 {
-    border-color: var(--border-color) !important;
-  }
-
-  .border-neutral-700 {
-    border-color: var(--border-color) !important;
-  }
-
-  .border-neutral-800\/50 {
-    border-color: var(--border-color) !important;
-  }
-
-  .border-neutral-700\/30 {
-    border-color: var(--border-color) !important;
-  }
-
-  .border-neutral-700\/50 {
-    border-color: var(--border-color) !important;
-  }
+/* Zones qui restent sombres même en thème clair (visionneuse plein écran) :
+   on y garde les couleurs prévues pour un fond sombre. */
+.on-dark {
+  --bg: #121212;
+  --fg: #f4f1ea;
+  --mut: rgba(244, 241, 234, 0.66);
+  --rule: rgba(244, 241, 234, 0.18);
+  --ink: #f2a93b;
 }
 
-/* ----------------------------------------------------------------------------
-   Orange lisible en mode clair
-   ----------------------------------------------------------------------------
-   L'orange de la charte (#f59e0b) n'a qu'un contraste de 2:1 sur fond blanc :
-   les petits textes orange (sur-titres, liens, chiffres) sont difficiles à
-   lire. En mode clair, les TEXTES orange passent donc à un orange plus foncé
-   (#a54b08 : contraste ≥ 5:1 sur le fond de page et sur les cartes grisées).
-   Les boutons orange pleins, les bordures et le mode sombre ne changent pas.
-   ------------------------------------------------------------------------- */
-[data-theme='light'] .text-amber-500,
-[data-theme='light'] .hover\:text-amber-500:hover {
-  color: #a54b08;
+/* Message d'erreur du formulaire de contact : rouge lisible dans les deux
+   thèmes (contraste supérieur à 4,5:1). */
+.text-error {
+  color: #ff8a7a;
 }
-
-[data-theme='light'] .hover\:text-amber-400:hover {
-  color: #92400e;
-}
-
-/* Zones qui restent sombres même en mode clair (légendes au survol des
-   photos, visionneuse plein écran) : on y garde l'orange et les gris
-   d'origine, faits pour un fond sombre. */
-[data-theme='light'] .on-dark .text-amber-500,
-[data-theme='light'] .on-dark .hover\:text-amber-500:hover {
-  color: #f59e0b;
-}
-
-[data-theme='light'] .on-dark .text-neutral-400,
-[data-theme='light'] .on-dark .text-neutral-500 {
-  color: #a3a3a3 !important;
-}
-
-/* Message d'erreur du formulaire de contact : le rouge clair (red-300) est
-   fait pour le fond sombre. En mode clair, il passe à un rouge foncé lisible
-   (contraste supérieur à 5:1). */
-[data-theme='light'] .text-red-300 {
+[data-theme='light'] .text-error {
   color: #b91c1c;
 }
 
 /* ----------------------------------------------------------------------------
    Éléments qui dépendent du thème, affichés par le CSS
    ----------------------------------------------------------------------------
-   Le thème est porté par l'attribut data-theme de <html>, posé avant le
-   premier affichage par le script de index.html. Afficher la bonne version
-   par le CSS (plutôt que par React) évite tout décalage entre la page générée
-   au build et la page dans le navigateur. */
+   Afficher la bonne version par le CSS (plutôt que par React) évite tout
+   décalage entre la page générée au build et la page dans le navigateur. */
 [data-theme='light'] .only-dark-theme,
 :root:not([data-theme='light']) .only-light-theme {
   display: none !important;
@@ -252,6 +304,6 @@
 
 /* Liste déroulante du formulaire de contact : options lisibles dans les deux thèmes */
 select.contact-select option {
-  color: var(--text-primary);
+  color: var(--fg);
   background: var(--field-option-bg);
 }

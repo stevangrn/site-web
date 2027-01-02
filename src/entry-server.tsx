@@ -27,6 +27,7 @@ import {
   cropCloudinaryUrl,
   getPageMeta,
   HERO_DEFAULT_WIDTH,
+  HERO_SIZES,
   HERO_WIDTHS,
   LIGHTBOX_DEFAULT_WIDTH,
   optimizeCloudinaryUrl,
@@ -60,7 +61,7 @@ function heroPreloadTag(): string {
 
   const href = optimizeCloudinaryUrl(hero.image_url, HERO_DEFAULT_WIDTH);
   const srcset = buildCloudinarySrcSet(hero.image_url, HERO_WIDTHS);
-  const responsive = srcset ? ` imagesrcset="${escapeAttribute(srcset)}" imagesizes="100vw"` : '';
+  const responsive = srcset ? ` imagesrcset="${escapeAttribute(srcset)}" imagesizes="${HERO_SIZES}"` : '';
 
   return `<link rel="preload" as="image" href="${escapeAttribute(href)}"${responsive} fetchpriority="high" />`;
 }

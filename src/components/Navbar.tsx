@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Menu, X, Moon, Sun } from 'lucide-react';
-import { isPlainClick, navigate as goTo, toHref, type Route } from '../lib/router';
+import { useEffect, useState } from 'react';
+import { type Route } from '../lib/router';
 import type { Profile } from '../lib/types';
+import { ActiveMark, InternalLink, ThemeIcon } from './ui';
 
 interface NavbarProps {
   profile: Profile | null;
@@ -10,35 +10,55 @@ interface NavbarProps {
   onToggleTheme: () => void;
 }
 
+// Liste des liens affichés dans la barre de navigation
+const NAV_LINKS: { name: string; path: Route }[] = [
+  { name: 'Accueil', path: '/' },
+  { name: 'Portfolio', path: '/portfolio' },
+  { name: 'À propos', path: '/about' },
+  { name: 'Contact', path: '/contact' },
+];
+
+// Adresse du profil Instagram à partir du pseudo écrit dans content.ts
+function instagramUrl(handle: string): string {
+  return `https://www.instagram.com/${handle.trim().replace(/^@/, '')}/`;
+}
+
 export function Navbar({ profile, route, onToggleTheme }: NavbarProps) {
   // État du menu mobile ouvert ou fermé
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Liste des liens affichés dans la barre de navigation
-  const navLinks = [
-    { name: 'Accueil', path: '/' as Route },
-    { name: 'Portfolio', path: '/portfolio' as Route },
-    { name: 'À propos', path: '/about' as Route },
-    { name: 'Contact', path: '/contact' as Route },
-  ];
+  // Menu mobile ouvert : la page derrière ne défile plus, et Échap le ferme.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
-  // Bouton de thème : les deux versions (soleil + « Clair » en mode sombre,
-  // lune + « Sombre » en mode clair) sont dans la page, et c'est le CSS qui
-  // affiche la bonne selon l'attribut data-theme de <html> (voir index.css).
-  // Ainsi le bouton est juste dès le premier affichage, même avant que le
-  // JavaScript ne soit chargé. Le nom lu par les lecteurs d'écran contient le
-  // mot affiché (règle d'accessibilité WCAG 2.5.3).
+  // Bouton de thème : les deux versions (« Clair » en thème sombre,
+  // « Sombre » en thème clair) sont dans la page, et c'est le CSS qui affiche
+  // la bonne selon l'attribut data-theme de <html> (voir index.css). Ainsi le
+  // bouton est juste dès le premier affichage, même avant que le JavaScript
+  // ne soit chargé. Le nom lu par les lecteurs d'écran contient le mot
+  // affiché (règle d'accessibilité WCAG 2.5.3).
   const themeButtonContent = (withText: boolean) => (
     <>
-      <span className="only-dark-theme inline-flex items-center gap-2">
-        <Sun className="h-4 w-4" aria-hidden="true" />
+      <span className="only-dark-theme inline-flex items-center gap-2.5">
+        <ThemeIcon />
         <span className={withText ? '' : 'sr-only'}>
           <span className="sr-only">Passer au thème </span>
           {withText ? 'Clair' : 'clair'}
         </span>
       </span>
-      <span className="only-light-theme inline-flex items-center gap-2">
-        <Moon className="h-4 w-4" aria-hidden="true" />
+      <span className="only-light-theme inline-flex items-center gap-2.5">
+        <ThemeIcon />
         <span className={withText ? '' : 'sr-only'}>
           <span className="sr-only">Passer au thème </span>
           {withText ? 'Sombre' : 'sombre'}
@@ -46,39 +66,18 @@ export function Navbar({ profile, route, onToggleTheme }: NavbarProps) {
       </span>
     </>
   );
-  const linkClassName = (active: boolean) =>
-    active
-      ? 'text-amber-500'
-      : 'text-[var(--text-secondary)] hover:text-amber-500';
-  const mobileLinkClassName = (active: boolean) =>
-    active
-      ? 'bg-[var(--surface)] text-amber-500'
-      : 'text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-amber-500';
-
-  // Change la page en modifiant la vraie URL (plus de "#")
-  const navigate = (path: Route) => {
-    goTo(path);
-    setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
 
   const isActive = (path: string) => route === path;
+  const closeMenu = () => setMobileMenuOpen(false);
 
   return (
-    // Fond plein : l'ancienne classe "bg-[var(--bg-primary)]/95" n'était pas
-    // générée par Tailwind (pas d'opacité possible sur une variable CSS), la
-    // barre était donc transparente et laissait voir la page en dessous.
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-[var(--bg-primary)] border-b border-[var(--border-color)]">
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-3">
-        <a
-          href="/"
-          onClick={(event) => {
-            // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-            if (!isPlainClick(event)) return;
-            event.preventDefault();
-            navigate('/');
-          }}
-          className="flex items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+    // Barre fixe en haut : filet ambre de 3 px, puis un filet fin en dessous.
+    <nav className="fixed left-0 right-0 top-0 z-50 border-b border-t-[3px] border-b-rule border-t-acc bg-bg">
+      <div className="mx-auto flex h-[72px] max-w-page items-center gap-6 px-5 md:px-10">
+        <InternalLink
+          to="/"
+          onNavigate={closeMenu}
+          className="flex items-center gap-3"
         >
           {/* Monogramme SG de ton logo (public/logo-sg.png). L'image fait 3 fois
               la taille affichée, pour rester nette sur les écrans haute
@@ -91,76 +90,107 @@ export function Navbar({ profile, route, onToggleTheme }: NavbarProps) {
             className="h-9 w-auto"
             draggable={false}
           />
-        </a>
+          <span className="eyebrow hidden text-fg sm:inline" aria-hidden="true">
+            Stevan Garon
+          </span>
+        </InternalLink>
 
-        <div className="hidden md:flex items-center gap-6">
-          {navLinks.map((link) => (
-            <a
-              key={link.path}
-              href={toHref(link.path)}
-              onClick={(event) => {
-                // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                if (!isPlainClick(event)) return;
-                event.preventDefault();
-                navigate(link.path);
-              }}
-              className={`text-sm tracking-wide transition-colors ${linkClassName(isActive(link.path))}`}
-            >
-              {link.name}
-            </a>
-          ))}
+        <div className="ml-auto hidden items-center gap-7 md:flex">
+          {NAV_LINKS.map((link) =>
+            isActive(link.path) ? (
+              <InternalLink
+                key={link.path}
+                to={link.path}
+                aria-current="page"
+                className="flex items-center gap-2 text-[15px] text-fg"
+              >
+                <ActiveMark />
+                {link.name}
+              </InternalLink>
+            ) : (
+              <InternalLink key={link.path} to={link.path} className="link-u text-[15px] text-mut">
+                {link.name}
+              </InternalLink>
+            )
+          )}
 
           <button
             type="button"
             onClick={onToggleTheme}
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-secondary)] transition-colors hover:text-amber-500"
+            className="eyebrow inline-flex h-11 items-center border border-rule px-4 text-fg transition-colors hover:border-fg"
           >
             {themeButtonContent(true)}
           </button>
         </div>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="ml-auto flex items-center gap-1 md:hidden">
           <button
             type="button"
             onClick={onToggleTheme}
-            className="rounded-full border border-[var(--border-color)] bg-[var(--surface)] p-2 text-[var(--text-secondary)] transition-colors hover:text-amber-500 touch-manipulation active:scale-[0.96]"
+            className="flex h-11 w-11 items-center justify-center text-fg touch-manipulation"
           >
             {themeButtonContent(false)}
           </button>
 
           <button
             type="button"
-            className="text-[var(--text-primary)] p-2 touch-manipulation active:scale-[0.96]"
+            className="eyebrow flex h-11 items-center gap-3 pl-3 text-fg touch-manipulation"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label={mobileMenuOpen ? 'Fermer le menu mobile' : 'Ouvrir le menu mobile'}
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-menu"
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            <span aria-hidden="true">{mobileMenuOpen ? 'Fermer' : 'Menu'}</span>
+            <svg width="20" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              {mobileMenuOpen ? <path d="M3 0l14 12M17 0L3 12" /> : <path d="M0 1h20M0 6h20M0 11h20" />}
+            </svg>
           </button>
         </div>
       </div>
 
+      {/* Menu mobile plein écran : grands liens numérotés */}
       <div
         id="mobile-menu"
-        className={`md:hidden overflow-hidden border-t border-[var(--border-color)] bg-[var(--bg-primary)] transition-all duration-300 ease-out ${mobileMenuOpen ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}
+        // Ouverture : visible tout de suite, puis fondu. Fermeture : fondu,
+        // puis masqué (le délai sur "visibility" laisse le fondu se finir).
+        className={`fixed inset-x-0 bottom-0 top-[76px] flex flex-col overflow-y-auto bg-bg md:hidden ${
+          mobileMenuOpen
+            ? 'visible opacity-100 [transition:opacity_.3s]'
+            : 'invisible opacity-0 [transition:opacity_.3s,visibility_0s_.3s]'
+        }`}
       >
-        <div className="flex flex-col">
-          {navLinks.map((link) => (
-            <a
+        <div className="px-5 pt-8">
+          {NAV_LINKS.map((link, index) => (
+            <InternalLink
               key={link.path}
-              href={toHref(link.path)}
-              onClick={(event) => {
-                // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                if (!isPlainClick(event)) return;
-                event.preventDefault();
-                navigate(link.path);
-              }}
-              className={`block w-full text-left px-6 py-4 transition-colors ${mobileLinkClassName(isActive(link.path))}`}
+              to={link.path}
+              onNavigate={closeMenu}
+              aria-current={isActive(link.path) ? 'page' : undefined}
+              className={`flex items-baseline gap-4 border-b border-rule py-5 ${index === 0 ? 'border-t' : ''}`}
             >
-              {link.name}
-            </a>
+              <span className="eyebrow w-6 text-ink" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span className="display flex-1 text-[52px] leading-none">{link.name}</span>
+              {isActive(link.path) && <span aria-hidden="true" className="h-2 w-2 self-center bg-ink" />}
+            </InternalLink>
           ))}
+        </div>
+        <div className="mt-auto flex flex-col gap-3 border-t border-rule px-5 py-6">
+          <a href={`mailto:${profile?.email || 'stevan.garon@gmail.com'}`} className="text-[15px] text-fg">
+            {profile?.email || 'stevan.garon@gmail.com'}
+          </a>
+          {profile?.social_instagram && (
+            <a
+              href={instagramUrl(profile.social_instagram)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="eyebrow text-fg"
+            >
+              Instagram — {profile.social_instagram}
+            </a>
+          )}
+          <p className="eyebrow">Réponse sous 24 h</p>
         </div>
       </div>
     </nav>

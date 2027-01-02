@@ -1,18 +1,48 @@
-import { ArrowRight, ChevronDown } from 'lucide-react';
-import { isPlainClick, navigate as goTo, portfolioPath, toHref } from '../lib/router';
+import { portfolioPath } from '../lib/router';
 import {
+  buildCloudinaryCropSrcSet,
   buildCloudinarySrcSet,
   buildPhotoAlt,
+  cropCloudinaryUrl,
   fetchPriority,
   HERO_DEFAULT_WIDTH,
+  HERO_SIZES,
   HERO_WIDTHS,
   optimizeCloudinaryUrl,
 } from '../lib/seo';
 import { stats } from '../data/content';
+import { ArrowRight, InternalLink } from '../components/ui';
 import type { Category, Profile, Photo } from '../lib/types';
 
-// Largeurs pour les vignettes de la grille "Sélection" (3 colonnes max).
+// Largeurs proposées pour les photos de la sélection
 const FEATURED_WIDTHS = [400, 600, 900, 1200];
+
+// Emplacements de la sélection, sur une grille de 12 colonnes (ordinateur) :
+// une grande photo en largeur + une en hauteur, puis une rangée de trois.
+// Les photos en largeur (paysage) vont dans les emplacements "wide", les
+// photos en hauteur (portrait) dans les "tall", dans l'ordre de content.ts.
+// Pour changer la sélection : "featured_home: true" dans src/data/content.ts.
+const SELECTION_SLOTS = [
+  { shape: 'wide', span: 'lg:col-span-8', frame: 'aspect-[3/2] lg:aspect-auto lg:h-[600px]', sizes: '(min-width: 1024px) 60vw, (min-width: 640px) 50vw, 100vw' },
+  { shape: 'tall', span: 'lg:col-span-4', frame: 'aspect-[4/5] lg:aspect-auto lg:h-[600px]', sizes: '(min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw' },
+  { shape: 'wide', span: 'lg:col-span-5', frame: 'aspect-[3/2] lg:aspect-auto lg:h-[440px]', sizes: '(min-width: 1024px) 38vw, (min-width: 640px) 50vw, 100vw' },
+  { shape: 'tall', span: 'lg:col-span-3', frame: 'aspect-[4/5] lg:aspect-auto lg:h-[440px]', sizes: '(min-width: 1024px) 23vw, (min-width: 640px) 50vw, 100vw' },
+  { shape: 'tall', span: 'lg:col-span-4', frame: 'aspect-[4/5] lg:aspect-auto lg:h-[440px]', sizes: '(min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw' },
+] as const;
+
+function isLandscape(photo: Photo): boolean {
+  return (photo.width ?? 1) >= (photo.height ?? 1);
+}
+
+// Place les photos de la sélection dans les emplacements ci-dessus
+function arrangeSelection(photos: Photo[]) {
+  const wide = photos.filter(isLandscape);
+  const tall = photos.filter((photo) => !isLandscape(photo));
+  return SELECTION_SLOTS.flatMap((slot) => {
+    const photo = slot.shape === 'wide' ? wide.shift() ?? tall.shift() : tall.shift() ?? wide.shift();
+    return photo ? [{ slot, photo }] : [];
+  });
+}
 
 interface HomeProps {
   profile: Profile | null;
@@ -30,259 +60,195 @@ export function Home({ profile, categories, featuredPhotos, heroPhoto, aboutPrev
     return `${portfolioPath(slug)}?photo=${photo.id}`;
   };
 
-  // Image principale affichée en arrière-plan sur la page d’accueil
-  const heroImage =
-    heroPhoto?.image_url ||
-    featuredPhotos[0]?.image_url ||
-    'https://images.pexels.com/photos/1366919/pexels-photo-1366919.jpeg?auto=compress&cs=tinysrgb&w=1920';
+  // Nom de la catégorie d'une photo (ex : « Sports »)
+  const categoryName = (photo: Photo) => categories.find((category) => category.id === photo.category_id)?.name;
 
-  // Fait défiler la page jusqu’à la section des photos mises en avant
-  const scrollToPortfolio = () => {
-    const element = document.getElementById('featured');
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
+  // Prénom en italique ambre, nom en dessous (ex : « Stevan » / « GARON »)
+  const name = profile?.name || 'Stevan Garon';
+  const [firstName, ...otherNames] = name.split(' ');
+  const lastName = otherNames.join(' ');
 
-  // Ouvre une page du site en modifiant la vraie URL (plus de "#")
-  const navigate = (path: string) => {
-    goTo(path);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Le préchargement de cette image n'est plus fait ici : il est écrit
-  // directement dans le HTML au moment du build (voir vite.config.ts), ce qui
-  // lance son téléchargement avant même que le JavaScript du site arrive.
+  // Photo d'accueil : celle marquée "hero: true" dans content.ts.
+  // Son préchargement est écrit directement dans le HTML au moment du build
+  // (voir src/entry-server.tsx), avant même que le JavaScript arrive.
+  const heroImage = heroPhoto?.image_url || featuredPhotos[0]?.image_url || '';
+  const selection = arrangeSelection(featuredPhotos);
 
   return (
     <>
-      {/* Hero Section — reste sombre dans les deux thèmes ("on-dark") */}
-      <section className="on-dark min-h-[100svh] flex items-center justify-center relative overflow-hidden">
-        {/* Background Image */}
-        <div className="absolute inset-0">
-          <img
-            src={optimizeCloudinaryUrl(heroImage, HERO_DEFAULT_WIDTH)}
-            srcSet={buildCloudinarySrcSet(heroImage, HERO_WIDTHS)}
-            sizes="100vw"
-            alt={
-              heroPhoto
-                ? buildPhotoAlt(heroPhoto)
-                : 'Stevan Garon, photographe et télépilote de drone en Vendée'
-            }
-            draggable={false}
-            loading="eager"
-            decoding="async"
-            {...fetchPriority('high')}
-            className="w-full h-full object-cover"
-          />
-        </div>
-
-        {/* Gradient Overlays */}
-        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/80 to-neutral-950/60 z-10" />
-        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-transparent to-neutral-950/50 z-10" />
-
-        {/* Decorative Frame */}
-        <div className="absolute top-8 left-8 w-32 h-32 border-l-2 border-t-2 border-amber-500/30 z-20" />
-        <div className="absolute bottom-8 right-8 w-32 h-32 border-r-2 border-b-2 border-amber-500/30 z-20" />
-
-        {/* Content */}
-        <div className="relative z-20 text-center px-6 max-w-4xl mx-auto">
+      {/* Accueil : titre à gauche (5 colonnes), photo à droite (7 colonnes).
+          Sur téléphone, la photo passe au-dessus du titre. */}
+      <section className="mx-auto flex max-w-page flex-col-reverse gap-10 px-5 pt-6 md:px-10 lg:flex-row lg:items-end lg:pt-14">
+        <div className="flex min-w-0 flex-col gap-8 lg:flex-1 lg:pb-[52px]">
           {/* Titre principal (H1) : le métier et le nom, pour que Google
-              comprenne dès le titre de quoi parle le site. L'apparence est
-              la même qu'avant : une petite ligne au-dessus du grand nom. */}
-          <h1 className="mb-8 text-white">
-            <span className="block text-sm md:text-base tracking-[0.3em] uppercase mb-6 animate-fade-in">
+              comprenne dès le titre de quoi parle le site. */}
+          <h1>
+            <span className="eyebrow flex items-center gap-3">
+              <span aria-hidden="true" className="h-px w-7 shrink-0 bg-ink" />
               {profile?.title || 'Photographe et télépilote de drone'} en Vendée
             </span>
             <span className="sr-only"> — </span>
-            <span className="block text-5xl md:text-7xl lg:text-8xl font-extralight tracking-tight animate-fade-in-up">
-              {profile?.name || 'Stevan Garon'}
+            <span className="display mt-7 block text-[clamp(76px,10.5vw,164px)] leading-[0.86]">
+              <em className="block text-ink">{firstName}</em>{' '}
+              <span className="block">{lastName}</span>
             </span>
           </h1>
-          <div className="w-24 h-px bg-gradient-to-r from-transparent via-amber-500 to-transparent mx-auto mb-8 animate-fade-in animation-delay-200" />
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-in-up animation-delay-400">
-            <a
-              href={toHref('/portfolio')}
-              onClick={(event) => {
-                // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                if (!isPlainClick(event)) return;
-                event.preventDefault();
-                navigate('/portfolio');
-              }}
-              className="group inline-flex items-center gap-3 bg-amber-500/10 backdrop-blur-sm border border-amber-500/50 px-8 py-4 rounded-full text-white hover:bg-amber-500 hover:text-neutral-950 transition-all duration-500 touch-manipulation active:scale-[0.98]"
-            >
-              <span className="text-sm tracking-wider uppercase">Voir le portfolio</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </a>
-            <a
-              href={toHref('/contact')}
-              onClick={(event) => {
-                // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                if (!isPlainClick(event)) return;
-                event.preventDefault();
-                navigate('/contact');
-              }}
-              className="inline-flex items-center gap-3 border border-white/20 px-8 py-4 rounded-full text-white hover:border-amber-500 hover:text-amber-500 transition-all duration-500 touch-manipulation active:scale-[0.98]"
-            >
-              <span className="text-sm tracking-wider uppercase">Me contacter</span>
-            </a>
+          <p className="max-w-[420px] text-lg leading-relaxed text-mut">
+            Sport, événements, portraits et prises de vue aériennes. Basé à La Chaize-le-Vicomte, je me
+            déplace dans toute la Vendée et au-delà.
+          </p>
+          <div className="flex flex-wrap items-center gap-7">
+            <InternalLink to="/portfolio" className="btn-acc">
+              Voir le portfolio
+              <ArrowRight />
+            </InternalLink>
+            <InternalLink to="/contact" className="link-u py-1.5 text-[15px] font-medium">
+              Me contacter
+            </InternalLink>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={scrollToPortfolio}
-          aria-label="Faire défiler vers la sélection de photos"
-          className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 text-white hover:text-amber-500 transition-colors animate-bounce"
-        >
-          <ChevronDown className="w-8 h-8" aria-hidden="true" />
-        </button>
+        {heroImage && (
+          <figure className="lg:w-7/12">
+            <div className="zoom h-[300px] sm:h-[440px] lg:h-[min(44vw,640px)]">
+              <img
+                src={optimizeCloudinaryUrl(heroImage, HERO_DEFAULT_WIDTH)}
+                srcSet={buildCloudinarySrcSet(heroImage, HERO_WIDTHS)}
+                sizes={HERO_SIZES}
+                alt={
+                  heroPhoto
+                    ? buildPhotoAlt(heroPhoto)
+                    : 'Stevan Garon, photographe et télépilote de drone en Vendée'
+                }
+                draggable={false}
+                loading="eager"
+                decoding="async"
+                {...fetchPriority('high')}
+                className="h-full w-full object-cover"
+              />
+            </div>
+            {heroPhoto && (
+              <figcaption className="eyebrow flex justify-between gap-4 border-b border-rule py-3.5">
+                <span>{heroPhoto.title}</span>
+                <span className="shrink-0">{categoryName(heroPhoto)}</span>
+              </figcaption>
+            )}
+          </figure>
+        )}
       </section>
 
-      {/* Featured Photos */}
-      {featuredPhotos.length > 0 && (
-        <section id="featured" className="py-20 px-6 bg-neutral-950">
-          <div className="max-w-7xl mx-auto">
-            <div className="text-center mb-12 md:mb-14">
-              <p className="text-amber-500 text-sm tracking-[0.3em] uppercase mb-3">
-                Sélection
+      {/* Chiffres clés, en très grand (les valeurs sont dans src/data/content.ts,
+          liste "stats") */}
+      <section aria-label="Chiffres clés" className="mx-auto max-w-page px-5 pt-20 md:px-10 lg:pt-24">
+        <div className="flex flex-col border-y border-rule md:flex-row">
+          {stats.map((stat, index) => (
+            <div
+              key={stat.label}
+              className={`flex-1 py-7 md:px-8 ${index === 0 ? 'md:pl-0' : ''} ${
+                index === stats.length - 1 ? 'md:pr-0' : 'border-b border-rule md:border-b-0 md:border-r'
+              }`}
+            >
+              <span className="eyebrow text-ink" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <p className="display mt-3 text-[clamp(88px,11vw,176px)] leading-[0.9]">
+                {stat.value.replace(/\+$/, '')}
+                {stat.value.endsWith('+') && <span className="text-ink">+</span>}
               </p>
-              <h2 className="text-3xl md:text-4xl font-light">Portraits, événements et paysages en Vendée</h2>
+              <p className="mt-3 text-mut">{stat.label}</p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-              {featuredPhotos.slice(0, 6).map((photo, index) => (
-                <a
-                  key={photo.id}
-                  href={toHref(photoPath(photo))}
-                  onClick={(event) => {
-                    // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                    if (!isPlainClick(event)) return;
-                    event.preventDefault();
-                    navigate(photoPath(photo));
-                  }}
-                  className="group relative aspect-[4/5] rounded-2xl overflow-hidden cursor-pointer text-left border border-white/10 bg-neutral-900/60 shadow-sm"
-                  style={{ animationDelay: `${index * 100}ms` }}
-                >
+          ))}
+        </div>
+      </section>
+
+      {/* Sélection de photos */}
+      {selection.length > 0 && (
+        <section id="featured" className="mx-auto max-w-page px-5 pt-28 md:px-10 lg:pt-36">
+          <div className="flex flex-wrap items-end justify-between gap-6 border-b border-rule pb-6">
+            <div>
+              <p className="eyebrow">
+                <span className="text-ink">(02)</span> — Sélection
+              </p>
+              <h2 className="display mt-4 text-[clamp(64px,7vw,112px)] leading-[0.9]">Sélection</h2>
+              <p className="mt-4 text-lg text-mut">Portraits, événements et paysages en Vendée</p>
+            </div>
+            <InternalLink to="/portfolio" className="link-u flex items-center gap-3 py-1.5 font-medium">
+              Voir le portfolio
+              <ArrowRight />
+            </InternalLink>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-12">
+            {selection.map(({ slot, photo }, index) => (
+              <figure key={photo.id} className={slot.span}>
+                <InternalLink to={photoPath(photo)} className={`zoom block ${slot.frame}`}>
                   <img
                     src={optimizeCloudinaryUrl(photo.image_url, 900)}
                     srcSet={buildCloudinarySrcSet(photo.image_url, FEATURED_WIDTHS)}
-                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    sizes={slot.sizes}
                     alt={buildPhotoAlt(photo)}
                     draggable={false}
-                    loading={index < 2 ? 'eager' : 'lazy'}
+                    loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    className="h-full w-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                  <div className="on-dark absolute bottom-0 left-0 right-0 p-6 translate-y-full group-hover:translate-y-0 transition-transform duration-500">
-                    <p className="text-amber-500 text-xs tracking-widest uppercase mb-1">
-                      {photo.categories?.name || 'Photographie'}
-                    </p>
-                    <h3 className="text-xl font-light text-white">{photo.title}</h3>
-                  </div>
-                </a>
-              ))}
-            </div>
-
-            <div className="text-center mt-12 md:mt-14">
-              <a
-                href={toHref('/portfolio')}
-                onClick={(event) => {
-                  // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                  if (!isPlainClick(event)) return;
-                  event.preventDefault();
-                  navigate('/portfolio');
-                }}
-                className="inline-flex items-center gap-2 text-amber-500 hover:text-amber-400 transition-colors"
-              >
-                <span className="text-sm tracking-wider uppercase">Voir le portfolio</span>
-                <ArrowRight className="w-4 h-4" />
-              </a>
-            </div>
+                </InternalLink>
+                <figcaption className="flex items-baseline gap-4 pt-3.5">
+                  <span className="eyebrow text-ink">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="text-[15px]">{photo.title}</span>
+                  {categoryName(photo) && (
+                    <span className="eyebrow ml-auto hidden shrink-0 sm:inline">{categoryName(photo)}</span>
+                  )}
+                </figcaption>
+              </figure>
+            ))}
           </div>
         </section>
       )}
 
-      {/* About Preview */}
-      <section className="py-20 px-6 bg-neutral-900">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
-            <div className="relative order-2 lg:order-1">
-              <div className="aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 shadow-sm">
-                {aboutPreviewPhoto ? (
-                  <img
-                    src={optimizeCloudinaryUrl(aboutPreviewPhoto.image_url, 900)}
-                    srcSet={buildCloudinarySrcSet(aboutPreviewPhoto.image_url, FEATURED_WIDTHS)}
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                    alt="Stevan Garon, photographe et télépilote de drone en Vendée"
-                    draggable={false}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover"
-                  />
-                ) : featuredPhotos[1] ? (
-                  <img
-                    src={optimizeCloudinaryUrl(featuredPhotos[1].image_url, 900)}
-                    srcSet={buildCloudinarySrcSet(featuredPhotos[1].image_url, FEATURED_WIDTHS)}
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                    alt="Stevan Garon, photographe et télépilote de drone en Vendée"
-                    draggable={false}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-neutral-800 flex items-center justify-center">
-                    <span className="text-neutral-600 text-lg">Photo</span>
-                  </div>
-                )}
+      {/* Aperçu de la page À propos */}
+      <section className="mx-auto max-w-page px-5 py-28 md:px-10 lg:py-40">
+        <div className="flex flex-col gap-10 border-t border-rule pt-7 lg:flex-row">
+          <div className="lg:w-4/12">
+            <p className="eyebrow">
+              <span className="text-ink">(03)</span> — À propos
+            </p>
+            <h2 className="display mt-4 text-[clamp(64px,7vw,112px)] leading-[0.9]">Mon histoire</h2>
+            {aboutPreviewPhoto && (
+              <div className="zoom mt-10 h-[280px] w-[220px]">
+                <img
+                  src={cropCloudinaryUrl(aboutPreviewPhoto.image_url, 440, '3:4')}
+                  srcSet={buildCloudinaryCropSrcSet(aboutPreviewPhoto.image_url, [220, 440, 660], '3:4')}
+                  sizes="220px"
+                  alt="Stevan Garon, photographe et télépilote de drone en Vendée"
+                  draggable={false}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover"
+                />
               </div>
-              <div className="absolute -bottom-6 -right-6 w-48 h-48 bg-amber-500/10 rounded-2xl -z-10" />
-            </div>
+            )}
+          </div>
 
-            <div className="lg:pl-8 order-1 lg:order-2">
-              <p className="text-amber-500 text-sm tracking-[0.3em] uppercase mb-4">
-                À propos
-              </p>
-              <h2 className="text-3xl md:text-4xl font-light mb-6">Mon histoire</h2>
-              <div className="space-y-6 text-neutral-400 leading-relaxed">
-                <p>
-                  Je m'appelle Stevan Garon, photographe et télépilote de drone basé en Vendée. Je travaille sur des portraits, des événements, des sports et des projets de paysage avec un regard à la fois documentaire et artistique.
-                </p>
-                <p>
-                  Mon terrain de jeu favori ? Le sport, où je prends un plaisir fou à figer le mouvement et l'adrénaline. J'immortalise également l'énergie de vos événements (concerts, théâtre), la magie de vos mariages, ainsi que vos portraits en milieu naturel ou urbain.
-                </p>
-                <p>
-                  Mon objectif : créer des images authentiques, sensibles et techniques, à la hauteur de vos projets, que ce soit à La Chaize-le-Vicomte, dans toute la Vendée ou au-delà.
-                </p>
-              </div>
-
-              {/* Les chiffres sont dans src/data/content.ts (liste "stats") */}
-              <div className="grid grid-cols-3 gap-3 md:gap-6 mt-10">
-                {stats.map((stat) => (
-                  <div key={stat.label} className="text-center min-w-0">
-                    <p className="text-3xl sm:text-4xl font-light text-amber-500">{stat.value}</p>
-                    <p className="text-xs sm:text-sm text-neutral-500 mt-1 break-words">{stat.label}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-8">
-                <a
-                  href={toHref('/about')}
-                  onClick={(event) => {
-                    // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-                    if (!isPlainClick(event)) return;
-                    event.preventDefault();
-                    navigate('/about');
-                  }}
-                  className="inline-flex items-center gap-2 text-amber-500 hover:text-amber-400 transition-colors"
-                >
-                  <span className="text-sm tracking-wider uppercase">En savoir plus</span>
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-              </div>
-            </div>
+          <div className="flex max-w-[720px] flex-col gap-6 lg:ml-auto lg:w-7/12">
+            <p className="text-2xl leading-snug">
+              Je m'appelle Stevan Garon, photographe et télépilote de drone basé en Vendée. Je travaille sur des
+              portraits, des événements, des sports et des projets de paysage avec un regard à la fois documentaire et
+              artistique.
+            </p>
+            <p className="text-[17px] leading-relaxed text-mut">
+              Mon terrain de jeu favori ? Le sport, où je prends un plaisir fou à figer le mouvement et l'adrénaline.
+              J'immortalise également l'énergie de vos événements (concerts, théâtre), la magie de vos mariages, ainsi
+              que vos portraits en milieu naturel ou urbain.
+            </p>
+            <p className="text-[17px] leading-relaxed text-mut">
+              Mon objectif : créer des images authentiques, sensibles et techniques, à la hauteur de vos projets, que
+              ce soit à La Chaize-le-Vicomte, dans toute la Vendée ou au-delà.
+            </p>
+            <InternalLink to="/about" className="link-u mt-2 flex items-center gap-3 self-start py-1.5 font-medium">
+              En savoir plus
+              <ArrowRight />
+            </InternalLink>
           </div>
         </div>
       </section>

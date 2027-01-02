@@ -128,12 +128,16 @@ function App({ initialPath }: AppProps) {
   const featuredPhotos = pickFeaturedPhotos(photos);
   const heroPhoto = pickHeroPhoto(photos);
   const aboutPhoto = pickAboutPhoto(photos);
+  // Photo qui illustre le service Drone sur la page À propos : la
+  // couverture de la catégorie Nature / Paysages (vue du ciel).
+  const natureCategory = categories.find((category) => category.slug === 'nature');
+  const dronePhoto = natureCategory ? pickCategoryCover(natureCategory, photos) : null;
   const route = page.location.route;
   const pageContent =
     route === '/portfolio' ? (
       <Portfolio categories={categories} photos={photos} category={page.category} />
     ) : route === '/about' ? (
-      <About profile={profile} aboutPhoto={aboutPhoto} />
+      <About profile={profile} aboutPhoto={aboutPhoto} dronePhoto={dronePhoto} />
     ) : route === '/contact' ? (
       <Contact profile={profile} />
     ) : route === '/mentions-legales' ? (
@@ -204,22 +208,19 @@ function App({ initialPath }: AppProps) {
         {pageContent}
       </Layout>
 
-      {/* Bandeau cookies. Fond plein (l'ancien fond semi-transparent n'était
-          pas généré par Tailwind, le texte se retrouvait illisible sur les
-          photos) et boutons "Refuser" / "Accepter" identiques : la CNIL
-          demande que refuser soit aussi simple et visible qu'accepter. */}
+      {/* Bandeau cookies. Fond plein, filet ambre en haut, et boutons
+          "Refuser" / "Accepter" identiques : la CNIL demande que refuser soit
+          aussi simple et visible qu'accepter. */}
       {showConsentBanner && (
         <div
           role="region"
           aria-label="Gestion des cookies"
-          className="fixed bottom-0 left-0 right-0 z-[60] border-t border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.25)] md:py-4"
+          className="fixed bottom-0 left-0 right-0 z-[60] border-t-[3px] border-acc bg-bg px-5 py-5 text-fg shadow-[0_-12px_32px_rgba(0,0,0,0.25)] md:px-10"
         >
-          <div className="mx-auto flex max-w-6xl flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-8">
-            <div className="max-w-2xl">
-              <p className="text-sm font-medium text-[var(--text-primary)]">
-                Nous respectons votre vie privée.
-              </p>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          <div className="mx-auto flex max-w-page flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-10">
+            <div className="max-w-3xl">
+              <p className="eyebrow text-fg">Cookies — votre choix</p>
+              <p className="mt-2 text-sm leading-relaxed text-mut">
                 Avec votre accord, ce site utilise Google Tag Manager pour mesurer son audience. Votre
                 choix de thème est mémorisé dans votre navigateur. Vous pourrez changer d'avis à tout
                 moment via «&nbsp;Gérer les cookies&nbsp;» en bas de page.{' '}
@@ -231,25 +232,17 @@ function App({ initialPath }: AppProps) {
                     event.preventDefault();
                     openPrivacyPolicy();
                   }}
-                  className="text-amber-500 underline underline-offset-2 hover:text-amber-400"
+                  className="text-fg underline decoration-[var(--ink)] underline-offset-4"
                 >
                   Politique de confidentialité
                 </a>
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={declineConsent}
-                className="flex-1 rounded-full bg-amber-500 px-6 py-2 text-sm font-medium text-neutral-950 transition-colors hover:bg-amber-400 md:flex-none"
-              >
+            <div className="flex shrink-0 items-center gap-3">
+              <button type="button" onClick={declineConsent} className="btn-acc min-h-[48px] flex-1 px-7 md:flex-none">
                 Refuser
               </button>
-              <button
-                type="button"
-                onClick={acceptConsent}
-                className="flex-1 rounded-full bg-amber-500 px-6 py-2 text-sm font-medium text-neutral-950 transition-colors hover:bg-amber-400 md:flex-none"
-              >
+              <button type="button" onClick={acceptConsent} className="btn-acc min-h-[48px] flex-1 px-7 md:flex-none">
                 Accepter
               </button>
             </div>

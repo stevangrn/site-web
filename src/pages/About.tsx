@@ -1,6 +1,4 @@
-import { ArrowRight, Camera } from 'lucide-react';
-import { navigate as goTo } from '../lib/router';
-import { buildCloudinaryCropSrcSet, cropCloudinaryUrl, fetchPriority } from '../lib/seo';
+import { buildCloudinaryCropSrcSet, buildCloudinarySrcSet, buildPhotoAlt, cropCloudinaryUrl, fetchPriority, optimizeCloudinaryUrl } from '../lib/seo';
 import { stats } from '../data/content';
 import type { Profile, Photo } from '../lib/types';
 
@@ -8,140 +6,165 @@ import type { Profile, Photo } from '../lib/types';
 // d'origine pesait 660 Ko, la version adaptée à l'écran 5 à 10 fois moins.
 const ABOUT_WIDTHS = [400, 600, 800, 1000];
 
+// Largeurs de la photo vue du ciel qui illustre le service Drone
+const DRONE_WIDTHS = [480, 800, 1200];
+
+// Services proposés (le dernier, Drone, est illustré par une photo)
+const SERVICES = [
+  { title: 'Portraits', desc: 'Individuels, familles, professionnels' },
+  { title: 'Paysages', desc: 'Nature, urbain, architecture' },
+  { title: 'Événements', desc: 'Mariages, célébrations, corporate' },
+  { title: 'Sports', desc: 'Action, intensité, performance' },
+];
+
 interface AboutProps {
   profile: Profile | null;
   aboutPhoto: Photo | null;
+  // Photo qui illustre le service Drone (la couverture de Nature / Paysages)
+  dronePhoto: Photo | null;
 }
 
-export function About({ aboutPhoto }: AboutProps) {
+export function About({ profile, aboutPhoto, dronePhoto }: AboutProps) {
   return (
-    // Cette page raconte qui est le photographe et ce qu’il propose
+    // Cette page raconte qui est le photographe et ce qu'il propose
     <>
-      {/* Header */}
-      <section className="pt-20 pb-12 px-6 bg-neutral-950">
-        <div className="max-w-7xl mx-auto text-center">
-          <p className="text-amber-500 text-sm tracking-[0.3em] uppercase mb-4">
-            À propos
-          </p>
-          <h1 className="text-4xl md:text-5xl font-light mb-4">Mon histoire</h1>
-          <p className="text-neutral-400 max-w-2xl mx-auto">
-            Découvrez mon parcours et ma passion pour la photographie.
-          </p>
-        </div>
+      {/* En-tête */}
+      <section className="mx-auto max-w-page px-5 pt-10 md:px-10 lg:pt-14">
+        <p className="eyebrow">
+          <span className="text-ink">(01)</span> — À propos
+        </p>
+        <h1 className="display mt-4 text-[clamp(76px,10vw,160px)] leading-[0.88]">Mon histoire</h1>
+        <p className="mt-6 text-xl text-mut">Découvrez mon parcours et ma passion pour la photographie.</p>
       </section>
 
-      {/* Main Content */}
-      <section className="py-16 px-6 bg-neutral-950">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-16 items-start">
-            {/* Image */}
-            <div className="relative">
-              <div className="aspect-[3/4] rounded-2xl overflow-hidden">
-                {aboutPhoto ? (
-                  <img
-                    src={cropCloudinaryUrl(aboutPhoto.image_url, 800, '3:4')}
-                    srcSet={buildCloudinaryCropSrcSet(aboutPhoto.image_url, ABOUT_WIDTHS, '3:4')}
-                    sizes="(max-width: 1024px) calc(100vw - 48px), 600px"
-                    alt="Stevan Garon, photographe et télépilote de drone en Vendée"
-                    draggable={false}
-                    loading="eager"
-                    decoding="async"
-                    {...fetchPriority('high')}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-neutral-800 flex items-center justify-center">
-                    <Camera className="w-16 h-16 text-neutral-600" />
-                  </div>
-                )}
-              </div>
-              <div className="absolute -bottom-6 -right-6 w-48 h-48 bg-amber-500/10 rounded-2xl -z-10" />
-              <div className="absolute -top-6 -left-6 w-32 h-32 border-l-2 border-t-2 border-amber-500/30 rounded-tl-2xl" />
-            </div>
-
-            {/* Text Content */}
-            <div className="lg:pl-8">
-              <div className="space-y-6 text-neutral-400 leading-relaxed">
-                <p className="italic text-neutral-300">
-                  Je m'appelle Stevan Garon et je capture le mouvement, l'émotion et l'énergie à travers mon objectif. La photographie m'accompagne depuis l'enfance ; depuis trois ans, elle est devenue bien plus qu'une passion : une véritable vocation.
-                </p>
-                <p>
-                  Au départ, tout a commencé avec un petit appareil et une envie simple : montrer ma vision du monde aux autres. Encouragé par mes proches à partager mon regard, j'ai sauté le pas. Aujourd'hui, j'accompagne mes clients pour immortaliser leurs plus beaux moments.
-                </p>
-                <p>
-                  Spécialisé dans la photographie de sport, c'est sur le terrain, dans l'action et la vitesse, que je prends le plus de plaisir. Mon univers s'étend également à l'événementiel (concerts, théâtre) et aux mariages, sans oublier quelques séances de portraits. Mon approche allie une technique maîtrisée à une sensibilité artistique pour créer des images authentiques, vibrantes, et riches en émotions.
-                </p>
-                <p className="italic text-neutral-300">
-                  "Pour une fois les photos nous mettent en valeur... Merci merci, c'est trop bien de les avoir !" – Jeanne, une cliente ravie.
-                </p>
-              </div>
-
-              {/* Stats */}
-              {/* Les chiffres sont dans src/data/content.ts (liste "stats").
-                  Tailles réduites sur téléphone : en 3 colonnes étroites, les
-                  grands chiffres se chevauchaient. */}
-              <div className="grid grid-cols-3 gap-3 sm:gap-6 mt-12 py-8 border-t border-b border-neutral-800">
-                {stats.map((stat) => (
-                  <div key={stat.label} className="text-center min-w-0">
-                    <p className="text-4xl sm:text-5xl font-light text-amber-500">{stat.value}</p>
-                    <p className="text-xs sm:text-sm text-neutral-500 mt-2 break-words">{stat.label}</p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Services */}
-              <div className="mt-12">
-                {/* text-theme-primary au lieu de text-white : en mode clair, ce
-                    titre blanc sur fond clair était invisible. H2 (et H3 pour
-                    les cartes) au lieu de H3/H4 : ordre de titres logique après
-                    le H1 de la page. L'apparence ne change pas. */}
-                <h2 className="text-2xl font-light text-theme-primary mb-6">Services</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {[
-                    { title: 'Portraits', desc: 'Individuels, familles, professionnels' },
-                    { title: 'Paysages', desc: 'Nature, urbain, architecture' },
-                    { title: 'Événements', desc: 'Mariages, célébrations, corporate' },
-                    { title: 'Sports', desc: 'Action, intensité, performance' },
-                    {
-                      title: 'Drone',
-                      desc: 'Prises de vue aériennes : événements, lieux et paysages vus du ciel',
-                      wide: true,
-                    },
-                  ].map((service) => (
-                    <div
-                      key={service.title}
-                      className={`bg-neutral-800/30 rounded-xl p-4 border border-neutral-700/50${service.wide ? ' sm:col-span-2' : ''}`}
-                    >
-                      <h3 className="text-amber-500 font-medium mb-1">{service.title}</h3>
-                      <p className="text-sm text-neutral-400">{service.desc}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+      {/* Portrait et récit */}
+      <section className="mx-auto flex max-w-page flex-col gap-12 px-5 pt-16 md:px-10 lg:flex-row lg:items-start lg:pt-20">
+        <figure className="lg:w-5/12">
+          <div className="zoom aspect-[3/4] lg:aspect-auto lg:h-[760px]">
+            {aboutPhoto && (
+              <img
+                src={cropCloudinaryUrl(aboutPhoto.image_url, 800, '3:4')}
+                srcSet={buildCloudinaryCropSrcSet(aboutPhoto.image_url, ABOUT_WIDTHS, '3:4')}
+                sizes="(max-width: 1024px) calc(100vw - 40px), 560px"
+                alt="Stevan Garon, photographe et télépilote de drone en Vendée"
+                draggable={false}
+                loading="eager"
+                decoding="async"
+                {...fetchPriority('high')}
+                className="h-full w-full object-cover"
+              />
+            )}
           </div>
+          <figcaption className="eyebrow flex justify-between gap-4 border-b border-rule py-3.5">
+            <span>{profile?.name || 'Stevan Garon'}</span>
+            <span>La Chaize-le-Vicomte, Vendée</span>
+          </figcaption>
+        </figure>
+
+        <div className="flex max-w-[760px] flex-col gap-7 border-t border-rule pt-7 lg:flex-1">
+          <p className="text-[clamp(21px,2vw,26px)] leading-snug">
+            Je m'appelle Stevan Garon et je capture le mouvement, l'émotion et l'énergie à travers mon objectif. La
+            photographie m'accompagne depuis l'enfance ; depuis trois ans, elle est devenue bien plus qu'une passion :
+            une véritable vocation.
+          </p>
+          <p className="text-[17px] leading-relaxed text-mut">
+            Au départ, tout a commencé avec un petit appareil et une envie simple : montrer ma vision du monde aux
+            autres. Encouragé par mes proches à partager mon regard, j'ai sauté le pas. Aujourd'hui, j'accompagne mes
+            clients pour immortaliser leurs plus beaux moments.
+          </p>
+          <p className="text-[17px] leading-relaxed text-mut">
+            Spécialisé dans la photographie de sport, c'est sur le terrain, dans l'action et la vitesse, que je prends
+            le plus de plaisir. Mon univers s'étend également à l'événementiel (concerts, théâtre) et aux mariages, sans
+            oublier quelques séances de portraits. Mon approche allie une technique maîtrisée à une sensibilité
+            artistique pour créer des images authentiques, vibrantes, et riches en émotions.
+          </p>
+          <blockquote className="mt-4 border-t border-rule pt-8">
+            <p className="display text-[clamp(30px,3vw,40px)] italic leading-tight">
+              « Pour une fois les photos nous mettent en valeur... Merci merci, c'est trop bien de les avoir ! »
+            </p>
+            <footer className="eyebrow mt-4">— Jeanne, une cliente ravie</footer>
+          </blockquote>
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="py-16 px-6 bg-neutral-900">
-        <div className="max-w-4xl mx-auto text-center">
-          <h2 className="text-3xl md:text-4xl font-light mb-4">
-            Intéressé par une collaboration ?
-          </h2>
-          <p className="text-neutral-400 mb-8">
-            N'hésitez pas à me contacter pour discuter de votre projet.
-          </p>
-          <button
-            onClick={() => {
-              goTo('/contact');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="inline-flex items-center gap-3 bg-amber-500/10 backdrop-blur-sm border border-amber-500/50 px-8 py-4 rounded-full text-amber-500 hover:bg-amber-500 hover:text-neutral-950 transition-all duration-500"
+      {/* Chiffres clés (les valeurs sont dans src/data/content.ts, liste "stats") */}
+      <section aria-label="Chiffres clés" className="mx-auto max-w-page px-5 pt-24 md:px-10">
+        <div className="flex flex-col border-y border-rule md:flex-row">
+          {stats.map((stat, index) => (
+            <div
+              key={stat.label}
+              className={`min-w-0 flex-1 py-7 md:px-8 ${index === 0 ? 'md:pl-0' : ''} ${
+                index === stats.length - 1 ? 'md:pr-0' : 'border-b border-rule md:border-b-0 md:border-r'
+              }`}
+            >
+              <span className="eyebrow text-ink" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <p className="display mt-3 text-[clamp(88px,11vw,176px)] leading-[0.9]">
+                {stat.value.replace(/\+$/, '')}
+                {stat.value.endsWith('+') && <span className="text-ink">+</span>}
+              </p>
+              <p className="mt-3 break-words text-mut">{stat.label}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Services : une liste pleine largeur, la ligne survolée passe en ambre */}
+      <section className="mx-auto max-w-page px-5 py-28 md:px-10 lg:py-36">
+        <div className="flex flex-wrap items-end justify-between gap-6 border-b border-rule pb-6">
+          <div>
+            <p className="eyebrow">
+              <span className="text-ink">(02)</span> — Services
+            </p>
+            <h2 className="display mt-4 text-[clamp(64px,7vw,112px)] leading-[0.9]">Services</h2>
+          </div>
+          <p className="eyebrow pb-3">{SERVICES.length + 1} prestations</p>
+        </div>
+
+        {SERVICES.map((service, index) => (
+          <div
+            key={service.title}
+            className="row-acc flex min-h-[120px] flex-wrap items-center gap-x-8 gap-y-2 border-b border-rule px-3 py-5 md:px-6"
           >
-            <span className="text-sm tracking-wider uppercase">Me contacter</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+            <span className="eyebrow w-7" aria-hidden="true">
+              {String(index + 1).padStart(2, '0')}
+            </span>
+            <h3 className="display text-[clamp(40px,4vw,56px)] leading-none md:w-[380px]">{service.title}</h3>
+            <p className="text-[17px] opacity-80">{service.desc}</p>
+          </div>
+        ))}
+
+        <div className="flex flex-col gap-10 border-b border-rule px-3 py-10 md:px-6 lg:flex-row lg:items-stretch">
+          <div className="flex flex-col justify-between gap-6 lg:w-5/12">
+            <div>
+              <span className="eyebrow text-ink" aria-hidden="true">
+                {String(SERVICES.length + 1).padStart(2, '0')}
+              </span>
+              <h3 className="display mt-3 text-[clamp(64px,6vw,88px)] leading-none">Drone</h3>
+            </div>
+            <p className="max-w-[420px] text-[17px] leading-relaxed text-mut">
+              Prises de vue aériennes : événements, lieux et paysages vus du ciel
+            </p>
+            <p className="eyebrow flex items-center gap-3">
+              <span aria-hidden="true" className="h-px w-7 bg-ink" />
+              Télépilote de drone
+            </p>
+          </div>
+          {dronePhoto && (
+            <div className="zoom h-[260px] sm:h-[380px] lg:flex-1">
+              <img
+                src={optimizeCloudinaryUrl(dronePhoto.image_url, 1200)}
+                srcSet={buildCloudinarySrcSet(dronePhoto.image_url, DRONE_WIDTHS)}
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                alt={buildPhotoAlt(dronePhoto)}
+                draggable={false}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            </div>
+          )}
         </div>
       </section>
     </>

@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { ExternalLink, Aperture, ArrowLeft, ArrowRight } from 'lucide-react';
 import { Lightbox } from '../components/Lightbox';
 import { isPlainClick, navigate as goTo, portfolioPath, toHref } from '../lib/router';
 import {
@@ -11,6 +10,7 @@ import {
   optimizeCloudinaryUrl,
 } from '../lib/seo';
 import { pickCategoryCover } from '../lib/photos';
+import { ArrowLeft, ArrowRight, InternalLink } from '../components/ui';
 import type { Category, Photo } from '../lib/types';
 
 interface PortfolioProps {
@@ -34,9 +34,16 @@ const GRID_WIDTHS = [400, 600, 800, 1000, 1200];
 // ralentirait l'affichage de la première.
 const EAGER_COUNT = 3;
 
-// Largeurs pour les photos de couverture des cartes de catégories (1 à 4
-// colonnes), recadrées au format de la carte par Cloudinary.
-const COVER_WIDTHS = [320, 480, 640, 960];
+// Place occupée par une vignette de la mosaïque : 1 colonne sur téléphone,
+// 2 sur tablette, 3 sur petit ordinateur, 4 au-delà de 1280 px.
+const GRID_SIZES =
+  '(max-width: 639px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 44px), (max-width: 1279px) calc(33vw - 40px), (max-width: 1439px) calc(25vw - 38px), 322px';
+
+// Petites couvertures des catégories (téléphone), recadrées par Cloudinary.
+const COVER_WIDTHS = [80, 160, 240];
+
+// Grande couverture affichée au survol d'une catégorie (ordinateur).
+const PREVIEW_WIDTHS = [640, 960, 1280];
 
 // Nombre de photos affichées au départ, puis ajoutées à chaque clic sur
 // "Charger plus". 18 = multiple de 2 et 3 colonnes (bonne coupe en grille).
@@ -112,36 +119,81 @@ export function Portfolio({ categories, photos, category }: PortfolioProps) {
     });
   };
 
+  // Catégorie survolée dans la liste de choix : sa couverture s'affiche en
+  // grand à droite (ordinateur). hasHovered : la ligne ne passe en ambre
+  // qu'après un premier survol, pas dès l'arrivée sur la page.
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [hasHovered, setHasHovered] = useState(false);
+  const activeCover = sortedCategories[activeIndex] ? coverOf(sortedCategories[activeIndex]) : null;
+
+  const pageCount = currentCategory ? filteredPhotos.length : sortedPhotos.length;
+
   return (
     <>
-      {/* Header : sur une page de catégorie, le titre principal (H1) est le
+      {/* En-tête : sur une page de catégorie, le titre principal (H1) est le
           nom de la catégorie, pour que chaque page ait son propre titre aux
           yeux de Google. */}
-      <section className="pt-20 pb-12 px-6 bg-neutral-950">
-        <div className="max-w-7xl mx-auto text-center">
-          <p className="text-amber-500 text-sm tracking-[0.3em] uppercase mb-4">
-            Portfolio
+      <section className="mx-auto max-w-page px-5 pt-10 md:px-10 lg:pt-14">
+        {currentCategory ? (
+          <nav aria-label="Fil d'Ariane" className="eyebrow flex flex-wrap gap-2.5">
+            <InternalLink to="/" className="link-u">
+              Accueil
+            </InternalLink>
+            <span aria-hidden="true">/</span>
+            <a
+              href={toHref(portfolioPath())}
+              onClick={(event) => {
+                if (!isPlainClick(event)) return;
+                event.preventDefault();
+                chooseCategory(null, 'portfolio-categories');
+              }}
+              className="link-u"
+            >
+              Portfolio
+            </a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" className="text-fg">
+              {currentCategory.name}
+            </span>
+          </nav>
+        ) : (
+          <p className="eyebrow">
+            <span className="text-ink">(01)</span> — Portfolio
           </p>
-          <h1 className="text-4xl md:text-5xl font-light mb-4">
+        )}
+        <div className="mt-8 flex flex-wrap items-end justify-between gap-x-10 gap-y-6 lg:mt-10">
+          <h1 className="display text-[clamp(76px,12vw,200px)] leading-[0.86]">
             {currentCategory ? currentCategory.name : 'Mes créations'}
           </h1>
-          <p className="text-neutral-400 max-w-2xl mx-auto">
-            {currentCategory?.description
-              ? `${currentCategory.description}.`
-              : 'Découvrez un portfolio photographique en Vendée : portraits, événements, sports, mariages et paysages capturés avec une approche naturelle, documentaire et artistique.'}
-          </p>
+          <div className="flex max-w-[420px] flex-col gap-3 lg:pb-4">
+            <p className="text-lg leading-relaxed text-mut">
+              {currentCategory?.description
+                ? `${currentCategory.description}.`
+                : 'Un portfolio photographique en Vendée : portraits, événements, sports, mariages et paysages, avec une approche naturelle, documentaire et artistique.'}
+            </p>
+            <p className="eyebrow text-fg">
+              {currentCategory
+                ? `${pageCount} ${pageCount > 1 ? 'photos' : 'photo'}`
+                : `${pageCount} photos — ${sortedCategories.length} catégories`}
+            </p>
+          </div>
         </div>
       </section>
 
       {currentCategory === null ? (
-        /* Écran de choix : une carte par catégorie, avec sa photo de couverture */
-        <section id="portfolio-categories" className="scroll-mt-16 py-12 px-6 bg-neutral-900">
-          <div className="max-w-7xl mx-auto">
-            <h2 className="text-2xl md:text-3xl font-light text-center mb-10">Choisissez une catégorie</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        /* Écran de choix : une ligne par catégorie ; au survol, sa couverture
+           s'affiche en grand à droite (ordinateur) */
+        <section id="portfolio-categories" className="mx-auto max-w-page scroll-mt-20 px-5 pb-24 pt-14 md:px-10 lg:pb-36">
+          <h2 className="eyebrow mb-5">Choisissez une catégorie</h2>
+          <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
+            <div className="border-t border-rule lg:w-7/12">
               {sortedCategories.map((category, index) => {
                 const cover = coverOf(category);
                 const count = photosOf(category).length;
+                const select = () => {
+                  setActiveIndex(index);
+                  setHasHovered(true);
+                };
                 return (
                   <a
                     key={category.id}
@@ -152,116 +204,143 @@ export function Portfolio({ categories, photos, category }: PortfolioProps) {
                       event.preventDefault();
                       chooseCategory(category, 'portfolio-galerie');
                     }}
-                    className="group relative block aspect-[4/3] sm:aspect-[4/5] rounded-2xl overflow-hidden border border-white/10 bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                    onMouseEnter={select}
+                    onFocus={select}
+                    data-active={hasHovered && index === activeIndex}
+                    className="row-acc flex min-h-[120px] items-center gap-5 border-b border-rule px-3 py-5 md:gap-8 md:px-6 lg:min-h-[164px]"
                   >
+                    <span className="eyebrow w-6 shrink-0" aria-hidden="true">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
                     {cover && (
                       <img
-                        src={cropCloudinaryUrl(cover.image_url, 640)}
+                        src={cropCloudinaryUrl(cover.image_url, 160)}
                         srcSet={buildCloudinaryCropSrcSet(cover.image_url, COVER_WIDTHS)}
-                        sizes="(max-width: 640px) calc(100vw - 48px), (max-width: 1024px) calc(50vw - 36px), 300px"
+                        sizes="64px"
                         alt=""
                         draggable={false}
-                        loading="eager"
-                        // La première carte est souvent le plus grand élément
-                        // visible (mobile) : on la télécharge en priorité.
-                        {...fetchPriority(index === 0 ? 'high' : 'auto')}
+                        loading="lazy"
                         decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                        className="h-20 w-16 shrink-0 object-cover lg:hidden"
                       />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/60 to-transparent" />
-                    {/* "on-dark" : texte posé sur la photo, il garde les couleurs
-                        prévues pour un fond sombre dans les deux thèmes. */}
-                    <div className="on-dark absolute bottom-0 left-0 right-0 p-6">
-                      <p className="text-amber-500 text-xs tracking-widest uppercase mb-2">
-                        {count} {count > 1 ? 'photos' : 'photo'}
-                      </p>
-                      <h3 className="text-2xl font-light text-white mb-1">{category.name}</h3>
+                    <span className="min-w-0 flex-1">
+                      <h3 className="display text-[clamp(34px,4.4vw,68px)] leading-none">{category.name}</h3>
                       {category.description && (
-                        <p className="text-sm text-white/80">{category.description}</p>
+                        <span className="mt-2 hidden text-[15px] opacity-80 sm:block">{category.description}</span>
                       )}
-                      <span className="mt-4 inline-flex items-center gap-2 text-sm tracking-wider uppercase text-white group-hover:text-amber-500 transition-colors">
-                        Voir les photos
-                        <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
+                      {/* Sur téléphone, le nombre de photos passe sous le nom */}
+                      <span className="eyebrow mt-2 block sm:hidden">
+                        {count} {count > 1 ? 'photos' : 'photo'}
                       </span>
-                    </div>
+                    </span>
+                    <span className="eyebrow hidden shrink-0 whitespace-nowrap sm:inline">
+                      {count} {count > 1 ? 'photos' : 'photo'}
+                    </span>
+                    <ArrowRight className="hidden sm:block" />
                   </a>
                 );
               })}
             </div>
+
+            <figure className="hidden lg:block lg:w-5/12" aria-hidden="true">
+              <div className="relative h-[656px] overflow-hidden">
+                {sortedCategories.map((category, index) => {
+                  const cover = coverOf(category);
+                  if (!cover) return null;
+                  return (
+                    <img
+                      key={category.id}
+                      src={optimizeCloudinaryUrl(cover.image_url, 960)}
+                      srcSet={buildCloudinarySrcSet(cover.image_url, PREVIEW_WIDTHS)}
+                      sizes="(min-width: 1024px) 40vw, 1px"
+                      alt=""
+                      draggable={false}
+                      loading="lazy"
+                      decoding="async"
+                      className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
+                        index === activeIndex ? 'opacity-100' : 'opacity-0'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              {activeCover && (
+                <figcaption className="eyebrow flex justify-between gap-4 border-b border-rule py-3.5">
+                  <span>{activeCover.title}</span>
+                  <span className="shrink-0">Couverture</span>
+                </figcaption>
+              )}
+            </figure>
           </div>
         </section>
       ) : (
         <>
-          {/* Category Filter : retour au choix + passage direct d'une catégorie à l'autre */}
-          <section
-            id="portfolio-galerie"
-            className="scroll-mt-16 py-6 px-6 bg-neutral-950 sticky top-16 z-40 border-b border-neutral-800/50"
-          >
-            <div className="max-w-7xl mx-auto">
-              {/* De vrais liens (et non des boutons) : Google les suit pour
-                  passer d'une catégorie à l'autre, et on peut les ouvrir dans
-                  un nouvel onglet (Ctrl/Cmd + clic). */}
-              <nav className="flex flex-wrap items-center justify-center gap-3" aria-label="Changer de catégorie">
-                <a
-                  href={toHref(portfolioPath())}
-                  onClick={(event) => {
-                    if (!isPlainClick(event)) return;
-                    event.preventDefault();
-                    chooseCategory(null, 'portfolio-categories');
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm tracking-wide border border-[var(--border-color)] text-[var(--text-primary)] hover:border-amber-500 hover:text-amber-500 transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  Toutes les catégories
-                </a>
-                {sortedCategories.map((category) => {
-                  const isCurrent = selectedCategory === category.id;
-                  return (
-                    <a
-                      key={category.id}
-                      href={toHref(portfolioPath(category.slug))}
-                      onClick={(event) => {
-                        if (!isPlainClick(event)) return;
-                        event.preventDefault();
-                        chooseCategory(category, 'portfolio-galerie');
-                      }}
-                      aria-current={isCurrent ? 'page' : undefined}
-                      className={`px-5 py-2 rounded-full text-sm tracking-wide transition-all ${
-                        isCurrent ? 'bg-amber-500 text-neutral-950' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
-                      }`}
-                    >
-                      {category.name}
-                    </a>
-                  );
-                })}
-              </nav>
-            </div>
+          {/* Passage d'une catégorie à l'autre (reste visible en haut de l'écran) */}
+          <section id="portfolio-galerie" className="sticky top-[76px] z-40 scroll-mt-[76px] border-b border-rule bg-bg">
+            {/* De vrais liens (et non des boutons) : Google les suit pour
+                passer d'une catégorie à l'autre, et on peut les ouvrir dans
+                un nouvel onglet (Ctrl/Cmd + clic). */}
+            <nav
+              aria-label="Changer de catégorie"
+              className="mx-auto flex max-w-page overflow-x-auto px-5 text-[15px] md:px-10"
+            >
+              <a
+                href={toHref(portfolioPath())}
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  chooseCategory(null, 'portfolio-categories');
+                }}
+                className="eyebrow flex min-h-[56px] shrink-0 items-center gap-2.5 whitespace-nowrap border-r border-rule pr-6 text-fg"
+              >
+                <ArrowLeft />
+                Toutes les catégories
+              </a>
+              {sortedCategories.map((category) => {
+                const isCurrent = selectedCategory === category.id;
+                return (
+                  <a
+                    key={category.id}
+                    href={toHref(portfolioPath(category.slug))}
+                    onClick={(event) => {
+                      if (!isPlainClick(event)) return;
+                      event.preventDefault();
+                      chooseCategory(category, 'portfolio-galerie');
+                    }}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    className={`flex min-h-[56px] shrink-0 items-center whitespace-nowrap px-5 md:px-6 ${
+                      isCurrent ? 'text-fg shadow-[inset_0_-2px_0_var(--ink)]' : 'text-mut transition-colors hover:text-fg'
+                    }`}
+                  >
+                    {category.name}
+                  </a>
+                );
+              })}
+            </nav>
           </section>
 
-          {/* Gallery Grid */}
-          <section className="py-12 px-6 bg-neutral-900 min-h-[60vh]">
-            <div className="max-w-7xl mx-auto">
-              {/* Titre invisible à l'écran mais lu par les lecteurs d'écran et
-                  Google : il garde un ordre de titres logique (H1 > H2 > H3)
-                  entre le titre de la page et les titres des photos. */}
-              <h2 className="sr-only">Photos : {currentCategory.name}</h2>
-              {visiblePhotos.length > 0 ? (
-                <>
-                  <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
-                    {visiblePhotos.map((photo, index) => (
+          {/* Mosaïque de photos */}
+          <section className="mx-auto min-h-[60vh] max-w-page px-5 pb-24 pt-10 md:px-10">
+            {/* Titre invisible à l'écran mais lu par les lecteurs d'écran et
+                Google : il garde un ordre de titres logique (H1 > H2 > H3)
+                entre le titre de la page et les titres des photos. */}
+            <h2 className="sr-only">Photos : {currentCategory.name}</h2>
+            {visiblePhotos.length > 0 ? (
+              <>
+                <div className="gap-6 sm:columns-2 lg:columns-3 xl:columns-4">
+                  {visiblePhotos.map((photo, index) => (
+                    <figure key={photo.id} className="mb-8 break-inside-avoid">
                       <button
-                        key={photo.id}
                         type="button"
                         onClick={() => setLightboxPhoto(photo)}
                         aria-label={`Agrandir la photo : ${photo.title}`}
-                        className="block w-full text-left break-inside-avoid group relative rounded-xl overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                        style={{ animationDelay: `${(index % PAGE_SIZE) * 50}ms` }}
+                        className="zoom block w-full cursor-zoom-in"
                       >
                         <img
                           src={optimizeCloudinaryUrl(photo.image_url, 600, 'eco')}
                           srcSet={buildCloudinarySrcSet(photo.image_url, GRID_WIDTHS, 'eco')}
-                          sizes="(max-width: 639px) calc(100vw - 48px), (max-width: 1023px) calc(50vw - 36px), (max-width: 1327px) calc(33vw - 32px), 411px"
+                          sizes={GRID_SIZES}
                           // Taille de la photo : la page réserve sa place avant
                           // qu'elle arrive (pas de décalage pendant le chargement).
                           width={photo.width}
@@ -273,83 +352,53 @@ export function Portfolio({ categories, photos, category }: PortfolioProps) {
                           // on la télécharge en priorité.
                           {...fetchPriority(index === 0 ? 'high' : 'auto')}
                           decoding="async"
-                          className="w-full transition-transform duration-500 group-hover:scale-105"
+                          className="h-auto w-full"
                         />
-                        <div className="absolute inset-0 bg-neutral-950/0 group-hover:bg-neutral-950/40 group-focus-visible:bg-neutral-950/40 transition-colors duration-500" />
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-500">
-                          <ExternalLink className="w-8 h-8 text-white" />
-                        </div>
-                        <div className="on-dark absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-neutral-950 to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-500">
-                          <p className="text-amber-500 text-xs tracking-widest uppercase mb-1">
-                            {photo.categories?.name || 'Photographie'}
-                          </p>
-                          <h3 className="text-lg font-light text-white">{photo.title}</h3>
-                        </div>
                       </button>
-                    ))}
-                  </div>
+                      <figcaption className="flex items-baseline gap-3 pt-2.5">
+                        <span className="eyebrow text-ink">{String(index + 1).padStart(2, '0')}</span>
+                        <h3 className="text-sm leading-snug">{photo.title}</h3>
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
 
-                  {/* Pagination : affiche le compteur et un bouton pour charger la suite */}
-                  <div className="flex flex-col items-center gap-4 mt-12">
-                    <p className="text-sm text-neutral-500">
+                {/* Pagination : compteur, barre de progression et bouton pour charger la suite */}
+                <div className="mt-6 flex flex-wrap items-end justify-between gap-8 border-t border-rule pt-10">
+                  <div>
+                    <p className="display text-[clamp(64px,7vw,96px)] leading-none" aria-hidden="true">
+                      <span className="text-ink">{visiblePhotos.length}</span> / {filteredPhotos.length}
+                    </p>
+                    <div className="mt-4 h-0.5 w-[min(360px,80vw)] bg-rule" aria-hidden="true">
+                      <div
+                        className="h-0.5 bg-ink transition-[width] duration-500"
+                        style={{ width: `${Math.round((visiblePhotos.length / filteredPhotos.length) * 100)}%` }}
+                      />
+                    </div>
+                    <p className="eyebrow mt-3">
                       {visiblePhotos.length} / {filteredPhotos.length} photos affichées
                     </p>
-                    {/* Couleurs basées sur les variables du thème : l'ancien
-                        "bg-neutral-800 text-neutral-200" donnait un texte gris très
-                        pâle sur fond gris très pâle en mode clair (bouton invisible). */}
-                    {hasMore && (
-                      <button
-                        type="button"
-                        onClick={handleLoadMore}
-                        className="px-8 py-3 rounded-full text-sm tracking-wide uppercase border border-[var(--border-color)] bg-[var(--surface-strong)] text-[var(--text-primary)] hover:bg-amber-500 hover:text-neutral-950 transition-colors"
-                      >
-                        Charger plus
-                      </button>
-                    )}
                   </div>
-                </>
-              ) : (
-                <div className="text-center py-16 text-neutral-500">
-                  <Aperture className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>Aucune photo dans cette catégorie</p>
+                  {hasMore && (
+                    <button type="button" onClick={handleLoadMore} className="btn-line">
+                      Charger plus
+                    </button>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <p className="py-16 text-center text-mut">Aucune photo dans cette catégorie</p>
+            )}
           </section>
         </>
       )}
-
-      {/* Appel à contact en bas du portfolio : la personne qui vient de
-          regarder les photos a un moyen direct de passer à l'étape suivante. */}
-      <section className="py-16 px-6 bg-neutral-950 border-t border-neutral-800">
-        <div className="max-w-3xl mx-auto text-center">
-          <h2 className="text-3xl md:text-4xl font-light mb-4">Un projet en tête ?</h2>
-          <p className="text-neutral-400 mb-8">
-            Mariage, événement, sport, portrait ou prise de vue par drone : parlons-en.
-          </p>
-          <a
-            href={toHref('/contact')}
-            onClick={(event) => {
-              // Ctrl/Cmd + clic ou clic molette : nouvel onglet, comme un lien normal
-              if (!isPlainClick(event)) return;
-              event.preventDefault();
-              goTo('/contact');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="inline-flex items-center gap-3 rounded-full bg-amber-500 px-8 py-4 text-neutral-950 transition-colors hover:bg-amber-400"
-          >
-            <span className="text-sm tracking-wider uppercase">Me contacter</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </a>
-          <p className="mt-4 text-sm text-neutral-500">Réponse sous 24&nbsp;h</p>
-        </div>
-      </section>
 
       <Lightbox
         photo={lightboxPhoto}
         photos={filteredPhotos}
         onClose={() => setLightboxPhoto(null)}
         onNavigate={setLightboxPhoto}
+        categoryName={currentCategory?.name}
       />
     </>
   );

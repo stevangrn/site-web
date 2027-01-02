@@ -7,25 +7,26 @@ interface ContactProps {
   profile: Profile | null;
 }
 
+// Formulaire réduit au strict minimum : qui, comment vous répondre, et quoi.
+// Le reste (date, lieu, programme, tarifs...) se règle ensuite par e-mail,
+// dans une conversation normale.
 interface ContactFormData {
   name: string;
   email: string;
-  phone: string;
   projectType: string;
-  eventDate: string;
-  eventLocation: string;
   message: string;
 }
 
-// Types de projet proposés dans le formulaire (valeur envoyée, texte affiché)
+// « Vous organisez quoi ? » (valeur envoyée, texte du bouton) : un seul clic.
+// Reprend les catégories du concept « Déclenchez », complétées pour couvrir
+// tous les services (portraits, et « Autre chose » pour le reste).
 const PROJECT_TYPES = [
-  { value: 'mariage', label: 'Mariage' },
-  { value: 'sport', label: 'Sport' },
-  { value: 'evenement', label: 'Événement (concert, gala, fête…)' },
-  { value: 'portrait', label: 'Portrait' },
-  { value: 'drone', label: 'Drone / prise de vue aérienne' },
-  { value: 'paysage', label: 'Paysage' },
-  { value: 'autre', label: 'Autre' },
+  { value: 'competition', label: 'Une compétition' },
+  { value: 'mariage', label: 'Un mariage' },
+  { value: 'evenement', label: 'Un événement (gala, concert…)' },
+  { value: 'portrait', label: 'Un portrait' },
+  { value: 'drone', label: 'Un lieu vu du ciel' },
+  { value: 'autre', label: 'Autre chose' },
 ];
 
 const DEFAULT_EMAIL = 'stevan.garon@gmail.com';
@@ -42,23 +43,23 @@ function buildMailtoHref(recipient: string, data: ContactFormData): string {
     '---',
     `Nom : ${data.name.trim()}`,
     `E-mail : ${data.email.trim()}`,
-    data.phone.trim() ? `Téléphone : ${data.phone.trim()}` : '',
     projectLabel ? `Type de projet : ${projectLabel}` : '',
-    data.eventDate.trim() ? `Date : ${data.eventDate.trim()}` : '',
-    data.eventLocation.trim() ? `Lieu : ${data.eventLocation.trim()}` : '',
   ].filter((line, index) => index < 3 || line !== '');
   const subject = `Demande depuis le site${data.name.trim() ? ` - ${data.name.trim()}` : ''}`;
   // Retours à la ligne au format \r\n, celui attendu dans un lien mailto.
   return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\r\n'))}`;
 }
 
+// Objet de l'e-mail reçu, ex : « Un mariage — Marie Dupont »
+function buildSubject(name: string, projectType: string): string {
+  const projectLabel = PROJECT_TYPES.find((type) => type.value === projectType)?.label;
+  return `${projectLabel ?? 'Nouveau message'} — ${name}`;
+}
+
 const initialFormData: ContactFormData = {
   name: '',
   email: '',
-  phone: '',
   projectType: '',
-  eventDate: '',
-  eventLocation: '',
   message: '',
 };
 
@@ -75,7 +76,7 @@ export function Contact({ profile }: ContactProps) {
   const [honeypot, setHoneypot] = useState('');
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
     const { name, value } = e.target;
     setFormData((current) => ({ ...current, [name]: value }));
@@ -97,10 +98,7 @@ export function Contact({ profile }: ContactProps) {
 
     const trimmedName = formData.name.trim();
     const trimmedEmail = formData.email.trim();
-    const trimmedPhone = formData.phone.trim();
     const trimmedProjectType = formData.projectType.trim();
-    const trimmedEventDate = formData.eventDate.trim();
-    const trimmedEventLocation = formData.eventLocation.trim();
     const trimmedMessage = formData.message.trim();
 
     if (!trimmedName || !trimmedEmail || !trimmedMessage) {
@@ -110,11 +108,6 @@ export function Contact({ profile }: ContactProps) {
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError('Veuillez saisir une adresse e-mail valide.');
-      return;
-    }
-
-    if (trimmedPhone && !/^[0-9\s+().-]{4,20}$/.test(trimmedPhone)) {
-      setError('Veuillez saisir un numéro de téléphone valide.');
       return;
     }
 
@@ -136,14 +129,14 @@ export function Contact({ profile }: ContactProps) {
         body: JSON.stringify({
           name: trimmedName,
           email: trimmedEmail,
-          phone: trimmedPhone,
           projectType: trimmedProjectType,
-          eventDate: trimmedEventDate,
-          eventLocation: trimmedEventLocation,
           message: trimmedMessage,
           recipientEmail,
           source: 'site-web',
-          _subject: `Nouveau message depuis le site - ${trimmedName}`,
+          // Objet de l'e-mail reçu : type de projet et nom d'un coup d'œil. Répondre à l'e-mail écrit directement à la personne
+          // (_replyto) : la suite se fait dans une conversation normale.
+          _subject: buildSubject(trimmedName, trimmedProjectType),
+          _replyto: trimmedEmail,
           _captcha: 'false',
           _template: 'table',
           _honeypot: honeypot,
@@ -255,7 +248,7 @@ export function Contact({ profile }: ContactProps) {
                   <em className="text-ink">Merci.</em>
                 </h3>
                 <p className="mt-6 max-w-[460px] text-lg leading-relaxed text-mut">
-                  J’ai bien reçu votre demande et je vous réponds sous 24 h pour en discuter.
+                  J’ai bien reçu votre demande. Je vous réponds sous 24 h par e-mail, et on affine tout ensemble.
                 </p>
               </div>
               <button
@@ -268,9 +261,9 @@ export function Contact({ profile }: ContactProps) {
             </div>
           ) : (
             <>
-              <div className="mb-8 flex flex-wrap items-baseline justify-between gap-4">
+              <div className="mb-8">
                 <h3 className="display text-[40px] leading-none">Envoyez un message</h3>
-                <p className="eyebrow">Réponse sous 24 h</p>
+                <p className="mt-3 text-[15px] text-mut">Le strict minimum. Le reste, on en parle par e-mail.</p>
               </div>
               <form onSubmit={handleSubmit} className="flex flex-col gap-8">
                 <div
@@ -324,86 +317,42 @@ export function Contact({ profile }: ContactProps) {
                     />
                   </div>
                 </div>
-                <div className="grid gap-8 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="contact-phone" className={labelClassName}>
-                      Votre téléphone (optionnel)
-                    </label>
-                    <input
-                      id="contact-phone"
-                      type="tel"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleChange}
-                      className="field"
-                      placeholder="06 12 34 56 78"
-                      maxLength={20}
-                      autoComplete="tel"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="contact-project-type" className={labelClassName}>
-                      Type de projet
-                    </label>
-                    <select
-                      id="contact-project-type"
-                      name="projectType"
-                      value={formData.projectType}
-                      onChange={handleChange}
-                      className="contact-select field"
-                    >
-                      <option value="">Sélectionnez un type</option>
-                      {PROJECT_TYPES.map((type) => (
-                        <option key={type.value} value={type.value}>
+
+                {/* Type de projet : un seul clic sur un bouton (de vrais boutons
+                    radio, utilisables au clavier avec les flèches) */}
+                <fieldset>
+                  <legend className="eyebrow mb-3">Vous organisez quoi ? (optionnel)</legend>
+                  <div className="flex flex-wrap gap-2.5">
+                    {PROJECT_TYPES.map((type) => (
+                      <label key={type.value} className="relative">
+                        <input
+                          type="radio"
+                          name="projectType"
+                          value={type.value}
+                          checked={formData.projectType === type.value}
+                          onChange={handleChange}
+                          className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        />
+                        <span className="flex min-h-[44px] items-center border border-rule px-4 text-[15px] transition-colors peer-checked:border-acc peer-checked:bg-acc peer-checked:text-[#121212] peer-hover:border-fg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ink)]">
                           {type.label}
-                        </option>
-                      ))}
-                    </select>
+                        </span>
+                      </label>
+                    ))}
                   </div>
-                </div>
-                <div className="grid gap-8 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="contact-event-date" className={labelClassName}>
-                      Date (optionnel)
-                    </label>
-                    <input
-                      id="contact-event-date"
-                      type="date"
-                      name="eventDate"
-                      value={formData.eventDate}
-                      onChange={handleChange}
-                      className="field"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="contact-event-location" className={labelClassName}>
-                      Lieu (optionnel)
-                    </label>
-                    <input
-                      id="contact-event-location"
-                      type="text"
-                      name="eventLocation"
-                      value={formData.eventLocation}
-                      onChange={handleChange}
-                      className="field"
-                      placeholder="La Roche-sur-Yon"
-                      maxLength={120}
-                      autoComplete="address-level2"
-                    />
-                  </div>
-                </div>
+                </fieldset>
+
                 <div>
                   <label htmlFor="contact-message" className={labelClassName}>
-                    Votre message
+                    Votre projet en deux mots
                   </label>
                   <textarea
                     id="contact-message"
                     name="message"
-                    rows={5}
+                    rows={3}
                     value={formData.message}
                     onChange={handleChange}
                     className="field resize-none leading-relaxed"
-                    placeholder="Décrivez votre projet..."
+                    placeholder="Ex : un tournoi de judo en mars, un mariage à La Roche-sur-Yon…"
                     required
                     maxLength={2000}
                   />
@@ -426,7 +375,7 @@ export function Contact({ profile }: ContactProps) {
                     <span>{isSending ? 'Envoi en cours...' : 'Envoyer'}</span>
                     <ArrowRight />
                   </button>
-                  <p className="eyebrow">Réponse sous 24 h</p>
+                  <p className="eyebrow">Réponse sous 24 h, par e-mail</p>
                 </div>
               </form>
             </>

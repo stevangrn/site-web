@@ -63,7 +63,6 @@
   --rule: rgba(244, 241, 234, 0.18);
   --acc: #f2a93b;
   --ink: #f2a93b;
-  --field-option-bg: #1e1e1e;
 
   /* Anciens noms, gardés pour les pages qui les utilisent encore */
   --bg-primary: var(--bg);
@@ -81,7 +80,6 @@
   --mut: rgba(18, 18, 18, 0.7);
   --rule: rgba(18, 18, 18, 0.2);
   --ink: #9a5b00;
-  --field-option-bg: #ffffff;
 }
 
 @layer base {
@@ -302,8 +300,3 @@
   display: none !important;
 }
 
-/* Liste déroulante du formulaire de contact : options lisibles dans les deux thèmes */
-select.contact-select option {
-  color: var(--fg);
-  background: var(--field-option-bg);
-}

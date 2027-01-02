@@ -140,8 +140,7 @@ export function MentionsLegales({ profile }: MentionsLegalesProps) {
               <p>
                 <span className="font-medium text-fg">Données collectées :</span>{' '}
                 lorsque vous utilisez le formulaire de contact, je peux recueillir votre nom,
-                votre adresse e-mail, votre numéro de téléphone, le type de projet, la date et
-                le lieu de l'événement (ces trois derniers seulement si vous les renseignez)
+                votre adresse e-mail, le type de projet (seulement si vous le renseignez)
                 ainsi que votre message. Ces informations sont uniquement utilisées pour
                 répondre à votre demande.
               </p>

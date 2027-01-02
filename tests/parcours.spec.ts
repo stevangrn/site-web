@@ -151,7 +151,7 @@ test.describe('avec le choix des cookies déjà fait', () => {
       await page.goto('/contact/');
       await page.fill('#contact-name', 'Marie Test');
       await page.fill('#contact-email', 'marie@example.com');
-      await page.selectOption('#contact-project-type', 'mariage');
+      await page.getByRole('radio', { name: 'Un mariage' }).check();
       await page.fill('#contact-message', 'Bonjour,\nje me marie en juin 2027 à La Roche-sur-Yon.');
     }
 
@@ -171,6 +171,9 @@ test.describe('avec le choix des cookies déjà fait', () => {
         email: 'marie@example.com',
         projectType: 'mariage',
         message: 'Bonjour,\nje me marie en juin 2027 à La Roche-sur-Yon.',
+        // Objet lisible d'un coup d'œil, et réponse directe à la personne
+        _subject: 'Un mariage — Marie Test',
+        _replyto: 'marie@example.com',
       });
 
       const confirmation = page.getByRole('status');
@@ -201,7 +204,7 @@ test.describe('avec le choix des cookies déjà fait', () => {
       expect(body).toContain('je me marie en juin 2027 à La Roche-sur-Yon.');
       expect(body).toContain('Nom : Marie Test');
       expect(body).toContain('E-mail : marie@example.com');
-      expect(body).toContain('Type de projet : Mariage');
+      expect(body).toContain('Type de projet : Un mariage');
 
       // Le site écrit l'erreur dans la console : c'est attendu ici
       expectExpectedError(page, 'Contact form error');

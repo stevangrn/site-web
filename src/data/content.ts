@@ -395,7 +395,7 @@ export const photos: Photo[] = [
     height: 5090,
     category_id: catId('portraits'),
     featured: false, //en vedette sur la page d'acceuil
-    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    featured_home: true, // true = cette photo apparaît dans les travaux en vedette
     hero: false, // true = cette photo sera affichée en héros
     display_order: 22,
     created_at: new Date().toISOString(),
@@ -563,7 +563,7 @@ export const photos: Photo[] = [
     height: 5568,
     category_id: catId('portraits'),
     featured: false, //en vedette sur la page d'acceuil
-    featured_home: true, // true = cette photo apparaît dans les travaux en vedette
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
     hero: false, // true = cette photo sera affichée en héros
     display_order: 34,
     created_at: new Date().toISOString(),
@@ -662,7 +662,7 @@ export const photos: Photo[] = [
     height: 5568,
     category_id: catId('evenements'),
     featured: false, //en vedette sur la page d'acceuil
-    featured_home: true, // true = cette photo apparaît dans les travaux en vedette
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
     hero: false, // true = cette photo sera affichée en héros
     display_order: 41,
     created_at: new Date().toISOString(),
@@ -788,7 +788,7 @@ export const photos: Photo[] = [
     height: 3831,
     category_id: catId('evenements'),
     featured: false, //en vedette sur la page d'acceuil
-    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    featured_home: true, // true = cette photo apparaît dans les travaux en vedette
     hero: false, // true = cette photo sera affichée en héros
     display_order: 50,
     created_at: new Date().toISOString(),
@@ -1250,7 +1250,7 @@ export const photos: Photo[] = [
     height: 3712,
     category_id: catId('evenements'),
     featured: false, //en vedette sur la page d'acceuil
-    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    featured_home: true, // true = cette photo apparaît dans les travaux en vedette
     hero: false, // true = cette photo sera affichée en héros
     display_order: 84,
     created_at: new Date().toISOString(),
@@ -1432,7 +1432,7 @@ export const photos: Photo[] = [
     height: 1365,
     category_id: catId('sports'),
     featured: false, //en vedette sur la page d'acceuil
-    featured_home: true, // true = cette photo apparaît dans les travaux en vedette
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
     hero: false, // true = cette photo sera affichée en héros
     display_order: 115,
     created_at: new Date().toISOString(),

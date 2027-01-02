@@ -1423,4 +1423,270 @@ export const photos: Photo[] = [
     display_order: 96,
     created_at: new Date().toISOString(),
   },
+  {
+    id: 'photo-97',
+    title: "Projection spectaculaire aux Championnats de France de judo",
+    description: "Un judoka en bleu, projeté tête la première, retombe sur le tatami sous les yeux de l'arbitre, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_CDF_1D_Seniors_2026028_qtatta.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 115,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-98',
+    title: "Le cœur de Manon Deketer aux Championnats de France",
+    description: "Manon Deketer (Paris Saint-Germain Judo) forme un cœur avec ses mains pour le public après sa victoire, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_CDF_1D_Seniors_2026011_rav6cf.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 114,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-99',
+    title: "Bataille de garde aux Championnats de France de judo",
+    description: "Les mains se croisent dans la lutte pour la garde entre un judoka en blanc et un judoka en bleu, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026136_zqvcmg.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 113,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-100',
+    title: "Médaille et bouquet aux Championnats de France de judo",
+    description: "Gros plan sur la médaille et le bouquet d'un judoka du Paris Saint-Germain après le podium, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910423/StevanGaron-Photographe_CDF_1D_Seniors_2026220_pvpgqh.jpg",
+    width: 3712,
+    height: 5568,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 112,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-101',
+    title: "Regard d'un poids lourd aux Championnats de France",
+    description: "Un judoka poids lourd, la veste ouverte, lève les yeux entre deux combats, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026284_y9pmwh.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 111,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-102',
+    title: "Immobilisation en noir et blanc aux Championnats de France",
+    description: "En noir et blanc, le visage d'un judoka plaqué contre le tatami par la prise de son adversaire aux doigts strappés, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910422/StevanGaron-Photographe_CDF_1D_Seniors_2026208_knrw47.jpg",
+    width: 2602,
+    height: 1735,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 110,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-103',
+    title: "Démonstration de projection à l'Itinéraire des Champions",
+    description: "Une projection spectaculaire devant des centaines de jeunes judokas assis autour du tatami, lors de l'Itinéraire des Champions, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_IDC_2026056_fimtbr.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 109,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-104',
+    title: "Attaque devant les tribunes du Vendéspace",
+    description: "Un judoka du Paris Saint-Germain, en blanc, s'élance vers son adversaire en bleu devant les tribunes, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026032_ekw5bm.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 108,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-105',
+    title: "Combat de repêchage aux Championnats de France de judo",
+    description: "Veste ouverte, un judoka en blanc agrippe son adversaire en bleu pendant un combat de repêchage, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026146_oayvad.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 107,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-106',
+    title: "Sourire et bras ouverts à l'Itinéraire des Champions",
+    description: "Une judokate, tout sourire, ouvre les bras devant les rangs de jeunes judokas, lors de l'Itinéraire des Champions, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_IDC_2026017_i4akpj.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 106,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-107',
+    title: "Les médailles des Championnats de France de judo",
+    description: "Les médailles et leurs rubans bleu-blanc-rouge sur un plateau de velours rouge, avant les podiums, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026215_fqmyku.jpg",
+    width: 1366,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 105,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-108',
+    title: "Face-à-face tendu aux Championnats de France de judo",
+    description: "Veste ouverte sur un torse tatoué, un judoka du Paris Saint-Germain s'engage contre son adversaire en bleu, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026133_kfms3c.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 104,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-109',
+    title: "Démonstration au sol à l'Itinéraire des Champions",
+    description: "Micro en main, une judokate fait une démonstration au sol avec un jeune judoka devant les enfants assis, lors de l'Itinéraire des Champions, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_IDC_2026036_tepx9f.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 103,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-110',
+    title: "Ceinture ajustée aux Championnats de France de judo",
+    description: "Gros plan sur les mains strappées d'un judoka en bleu qui ajuste sa ceinture, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910159/StevanGaron-Photographe_CDF_1D_Seniors_2026149_slt2ft.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 102,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-111',
+    title: "Médaillés souriants aux Championnats de France",
+    description: "Trois médaillés discutent en souriant devant le logo France Judo après les podiums, aux Championnats de France seniors de judo, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_CDF_1D_Seniors_2026350_nhxfih.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 101,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-112',
+    title: "Micro en main à l'Itinéraire des Champions",
+    description: "De dos, micro en main, un judoka s'adresse aux jeunes judokas alignés au bord du tatami, lors de l'Itinéraire des Champions, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_IDC_2026018_xt5hlh.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 100,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-113',
+    title: "Échauffement géant à l'Itinéraire des Champions",
+    description: "Des dizaines de jeunes judokas enchaînent les exercices au sol sur les tatamis, lors de l'Itinéraire des Champions, au Vendéspace",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/StevanGaron-Photographe_IDC_2026026_jsrxye.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('sports'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 99,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-114',
+    title: "Voltige aérienne à la Fête de l'agriculture de Thorigny",
+    description: "Un avion de voltige trace une boucle de fumée blanche dans le ciel bleu, lors du show de la Top Gun Académie à la Fête de l'agriculture de Thorigny",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/SG4_9141_cqxv2m.jpg",
+    width: 2048,
+    height: 1365,
+    category_id: catId('evenements'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 98,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'photo-115',
+    title: "Piqué vertical de la Top Gun Académie",
+    description: "Un avion plonge à la verticale en laissant un long panache de fumée, lors du show de la Top Gun Académie à la Fête de l'agriculture de Thorigny",
+    image_url: "https://res.cloudinary.com/qg0yy7u3/image/upload/v1798910158/SG4_8986_yy4mux.jpg",
+    width: 1365,
+    height: 2048,
+    category_id: catId('evenements'),
+    featured: false, //en vedette sur la page d'acceuil
+    featured_home: false, // true = cette photo apparaît dans les travaux en vedette
+    hero: false, // true = cette photo sera affichée en héros
+    display_order: 97,
+    created_at: new Date().toISOString(),
+  },
 ];

@@ -20,8 +20,10 @@ const FEATURED_WIDTHS = [400, 600, 900, 1200];
 // Emplacements de la sélection, sur une grille de 12 colonnes (ordinateur) :
 // une grande photo en largeur + une en hauteur, puis une rangée de trois.
 // Les photos en largeur (paysage) vont dans les emplacements "wide", les
-// photos en hauteur (portrait) dans les "tall", dans l'ordre de content.ts.
-// Pour changer la sélection : "featured_home: true" dans src/data/content.ts.
+// photos en hauteur (portrait) dans les "tall", des plus récentes aux plus
+// anciennes (display_order le plus grand d'abord, comme dans le portfolio).
+// Pour changer la sélection : "featured_home: true" dans src/data/content.ts
+// (5 photos : 2 en largeur et 3 en hauteur).
 const SELECTION_SLOTS = [
   { shape: 'wide', span: 'lg:col-span-8', frame: 'aspect-[3/2] lg:aspect-auto lg:h-[600px]', sizes: '(min-width: 1024px) 60vw, (min-width: 640px) 50vw, 100vw' },
   { shape: 'tall', span: 'lg:col-span-4', frame: 'aspect-[4/5] lg:aspect-auto lg:h-[600px]', sizes: '(min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw' },
@@ -36,8 +38,9 @@ function isLandscape(photo: Photo): boolean {
 
 // Place les photos de la sélection dans les emplacements ci-dessus
 function arrangeSelection(photos: Photo[]) {
-  const wide = photos.filter(isLandscape);
-  const tall = photos.filter((photo) => !isLandscape(photo));
+  const newestFirst = [...photos].sort((a, b) => (b.display_order ?? 0) - (a.display_order ?? 0));
+  const wide = newestFirst.filter(isLandscape);
+  const tall = newestFirst.filter((photo) => !isLandscape(photo));
   return SELECTION_SLOTS.flatMap((slot) => {
     const photo = slot.shape === 'wide' ? wide.shift() ?? tall.shift() : tall.shift() ?? wide.shift();
     return photo ? [{ slot, photo }] : [];
